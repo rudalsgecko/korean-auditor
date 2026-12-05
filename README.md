@@ -26,9 +26,18 @@ Claude Code에서:
 /plugin install korean-auditor@korean-auditor
 ```
 
-**자동 업데이트를 켜세요.** 공식 마켓플레이스가 아니라서 기본은 꺼져 있습니다. `/plugin` → Marketplaces → korean-auditor에서 자동 업데이트를 켭니다. 켜 두면 세션을 연 뒤 몇 분 안에 새 버전을 받고, 다음 세션부터 적용됩니다.
+**자동 업데이트를 켜세요.** 공식 마켓플레이스가 아니라서 기본은 꺼져 있고, 플러그인이 스스로 켤 수는 없습니다. 켜 두면 세션을 연 뒤 몇 분 안에 새 버전을 받고, 다음 세션부터 적용됩니다. 지침이 바뀌어 병합된 내용이 모두에게 퍼지려면 이 설정이 켜져 있어야 합니다.
 
-조직 전체에 켜려면 관리 설정(managed settings)에 넣습니다. 이렇게 넣은 값은 사용자가 끌 수 없습니다.
+켜는 방법은 넷입니다.
+
+| 방법 | 누구에게 | 하는 일 |
+| :--- | :--- | :--- |
+| `/plugin` → Marketplaces → korean-auditor → 자동 업데이트 | 나 | 직접 켭니다 |
+| 개인 설정 `~/.claude/settings.json` | 나 | 아래 내용을 넣으면 설치와 자동 업데이트가 한 번에 됩니다 |
+| 팀 저장소의 `.claude/settings.json` | 그 저장소를 여는 팀원 | 아래 내용을 커밋해 두면, 팀원이 그 저장소를 열고 신뢰할 때 마켓플레이스와 플러그인 설치를 제안받습니다 |
+| 관리 설정(managed settings) | 조직 전체 | 관리자가 배포합니다. 이렇게 넣은 값은 사용자가 끌 수 없습니다 |
+
+세 설정 파일에 넣는 내용은 같습니다.
 
 ```json
 {
@@ -41,6 +50,8 @@ Claude Code에서:
   "enabledPlugins": { "korean-auditor@korean-auditor": true }
 }
 ```
+
+`autoUpdate`가 적용된다고 Claude Code 문서에 나와 있는 곳은 관리 설정입니다. 개인 설정에서는 `/plugin`에서 켠 결과가 같은 자리(`extraKnownMarketplaces.korean-auditor.autoUpdate`)에 저장되는 것을 확인했습니다. 팀 저장소 설정에 넣은 값이 적용되는지는 아직 확인하지 못했으니, 팀원 PC에서 `/plugin` 화면으로 한 번 확인해 주세요.
 
 **비공개 저장소라면** 백그라운드 업데이트가 평소 git 인증을 씁니다. `gh auth login` 뒤에 `gh auth setup-git`을 한 번 해 두세요. `GITHUB_TOKEN` 환경 변수만으로는 인증되지 않습니다.
 
