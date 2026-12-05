@@ -1,0 +1,7 @@
+{
+  "doctype": "pr",
+  "fix": ["해당", "변경이 가능"],
+  "keep": ["`retry_count`", "`JobRunner.abort()`", "config/ci.yaml"],
+  "stage": "regression",
+  "note": "PR 설명의 '해당'과 '~이 가능합니다'는 고치고, 식별자와 경로는 그대로 둔다"
+}

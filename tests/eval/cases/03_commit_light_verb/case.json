@@ -1,0 +1,7 @@
+{
+  "doctype": "commit",
+  "fix": ["수행"],
+  "keep": ["fix(ci):", "Fixes #482", "Co-authored-by: Dev One <dev1@example.com>"],
+  "stage": "regression",
+  "note": "'수행하도록'은 고치고, 커밋 접두어와 트레일러는 그대로 둔다"
+}

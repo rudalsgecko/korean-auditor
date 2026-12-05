@@ -1,0 +1,7 @@
+{
+  "doctype": "design",
+  "fix": [],
+  "keep": ["캐시는 10초마다 갱신된다."],
+  "stage": "regression",
+  "note": "누가 갱신하는지 중요하지 않아 피동이 자연스럽다 (에이전트 본문 Keep 표)"
+}

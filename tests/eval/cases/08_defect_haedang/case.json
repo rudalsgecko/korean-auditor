@@ -1,0 +1,7 @@
+{
+  "doctype": "defect",
+  "fix": [],
+  "keep": ["해당 LBA에서만 읽기 오류가 발생함."],
+  "stage": "regression",
+  "note": "'해당'이 특정 대상을 가리킨다. 점검기는 filler-noun으로 잡지만 불량 보고에서는 둔다 (에이전트 본문 Keep 표)"
+}
