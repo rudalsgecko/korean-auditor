@@ -34,6 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kdb  # noqa: E402
 
 LONG_BULLET = 120  # characters, about two lines
+WORDS_MIN_LINES = 20  # below this the word list mostly repeats the text back
 PAIR_MARK = "<<<AFTER>>>"
 # Negation, modality, certainty and status words: a correction that changes them may change the
 # meaning. 못 is counted apart from 않: "하지 않았다" (chose not to) != "하지 못했다" (could not).
@@ -401,6 +402,67 @@ def load_learned(cfg):
     return {"rules": rules, "problems": bad}
 
 
+def headings_in(source, given=""):
+    """Section headings in the text, in order, after any heading the caller gave for a fragment."""
+    out = [h for h in kdb.split_headings(given)[::-1]]
+    for _, kind, text, _ in parse(source.splitlines()):
+        if kind == "heading" and text not in out:
+            out.append(text)
+    return out
+
+
+def hit_prescriptions(r, g):
+    """Prescriptions behind the symptoms found, once each, in the order they were first found."""
+    out = []
+    for i in r["warnings"] + r["kept"]:
+        if i.get("kind") != "symptom" or not i.get("rx") or any(x["id"] == i["rx"] for x in out):
+            continue
+        item = kdb.effective(g, i["branch"]).get(i["symptom"])
+        if item:
+            out.append(item)
+    return out
+
+
+def branch_lines(d):
+    """'[단락] 제목 "..." -> pr/change (...)' for every heading in the text."""
+    out = []
+    for h in d["headings"]:
+        if h["known"]:
+            out.append("[단락] 제목 \"%s\" -> %s (%s)" % (h["heading"], h["branch"], " > ".join(h["names"])))
+        else:
+            out.append("[단락] 제목 \"%s\" -> 모름: %s 처방을 적용" % (h["heading"], d["base"] or "뿌리"))
+    return out
+
+
+def guide_lines(r, d, g):
+    """The guidelines that govern this text, for --guide: personal rules, guards, then the full
+    prescription (with its example) only for symptoms that were found and one line for every other
+    prescription. kdb.py show prints the whole tree instead."""
+    out = []
+    if d["personal"]["text"]:
+        out.append("\n## 개인 규칙 (가장 우선)\n%s" % d["personal"]["text"])
+    out.append("\n## 지킬 것 (잠금: 어떤 처방도 덮지 못함)")
+    for gd in d["guards"]:
+        line = "- %s %s: %s" % (gd["id"], gd.get("name", ""), gd.get("method", ""))
+        for ex in gd.get("examples", []):
+            line += "\n    예: %s" % ex
+        out.append(line)
+    hits = hit_prescriptions(r, g)
+    if hits:
+        out.append("\n## 걸린 증상의 처방 ([고침]은 이렇게 고치고, [그대로]는 두기)")
+        out += [kdb._rx_line(g, item) for item in hits]
+    hit_ids = {item["id"] for item in hits}
+    rest = [v for v in d["rx"] if v["id"] not in hit_ids]
+    for items in d["deeper"].values():
+        rest += [v for v in items if v["id"] not in hit_ids and v not in rest]
+    if rest:
+        out.append("\n## 그 밖의 처방 (점검기가 못 잡는 곳도 있으니 글에 보이면 이대로)")
+        for v in rest:
+            name = g["symptoms"].get(v["id"].rsplit("/", 1)[-1], {}).get("name", "")
+            out.append("- %s [%s] %s: %s" % (v["id"], v.get("action", "?"), name, v.get("method", "")))
+    return out
+
+
 def main(argv=None):
     for s in (sys.stdout, sys.stderr):
         try:
@@ -413,6 +475,11 @@ def main(argv=None):
     ap.add_argument("--heading", default="", help="heading above the text when the text is a fragment")
     ap.add_argument("--pair", action="store_true", help="input is the original, a line %s, then the corrected text" % PAIR_MARK)
     ap.add_argument("--before", metavar="ORIGINAL", help="check FILE as a correction of this original file (for long texts)")
+    ap.add_argument("--guide", action="store_true",
+                    help="also print the guidelines that govern this text (guards, the prescriptions found in full, "
+                         "the rest one line each), so one call replaces kdb.py show")
+    ap.add_argument("--words", action="store_true",
+                    help="print the word frequency list even for a short text (always printed from %d lines)" % WORDS_MIN_LINES)
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--top", type=int, default=40)
     a = ap.parse_args(argv)
@@ -433,17 +500,25 @@ def main(argv=None):
     g, info = kdb.load_guidelines(cfg)
     r = lint(source, g, a.doctype, before, a.heading, load_learned(cfg), a.top, "<stdin>" if a.file == "-" else a.file)
     r["guidelines"] = info
+    d = kdb.build_show(g, info, a.doctype, headings_in(source, a.heading), cfg) if a.guide else None
     if a.json:
+        if d:
+            r["guide"] = d
         print(json.dumps(r, ensure_ascii=False, indent=1))
     else:
         print("ko_lint: %s (지침: %s, 문서 유형: %s)" % (r["file"], kdb.label(info), r["doctype"] or "모름"))
+        if d:
+            print("\n".join(branch_lines(d)))
         print("errors: %d, warnings: %d, kept: %d, stats: %s" % (len(r["errors"]), len(r["warnings"]), len(r["kept"]), r["stats"]))
         for sev, items in (("error", r["errors"]), ("warn", r["warnings"]), ("keep", r["kept"])):
             for i in items:
                 print("[%s] %s (line %s): %s" % (sev, i["kind"], i["line"], i["message"]))
-        print("--- vocabulary: scan for coined terms, purist words, literal idioms")
-        print("words:", " ".join("%s(%d)" % (w, c) for w, c in r["vocab"]["words"]))
-        print("pairs:", " ".join("%s(%d)" % (w, c) for w, c in r["vocab"]["pairs"]))
+        if d:
+            print("\n".join(guide_lines(r, d, g)))
+        if a.words or sum(1 for x in source.splitlines() if x.strip()) >= WORDS_MIN_LINES:
+            print("--- vocabulary: scan for coined terms, purist words, literal idioms")
+            print("words:", " ".join("%s(%d)" % (w, c) for w, c in r["vocab"]["words"]))
+            print("pairs:", " ".join("%s(%d)" % (w, c) for w, c in r["vocab"]["pairs"]))
     sys.exit(1 if r["errors"] else 0)
 
 
