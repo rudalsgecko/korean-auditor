@@ -7,7 +7,7 @@ description: Report a Korean slop case (a phrase that should be fixed, or one th
 
 A report is published to a shared GitHub repository, so it goes out only after the user has seen the exact text and said yes in this turn. Never file it on your own initiative, and never from a subagent.
 
-The scripts are in `${CLAUDE_PLUGIN_ROOT}/korean/scripts/`. If that variable was not replaced by a path, use `korean/scripts/` two folders above this skill's base directory.
+The scripts are in `${CLAUDE_PLUGIN_ROOT}/korean/scripts/`; Claude Code puts the plugin's real path there when it loads this skill. The variable is not set in the shell, so keep the commands exactly as written below.
 
 ## Steps
 
