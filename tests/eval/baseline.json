@@ -1,0 +1,190 @@
+{
+ "date": "20261205-231717",
+ "commit": "e65a506",
+ "dirty": true,
+ "model": "default",
+ "guidelines": "12d85d7",
+ "cases": {
+  "01_pr_cause_light_verb": {
+   "stage": "regression",
+   "pass": true,
+   "failed": "",
+   "warnings": [],
+   "change_rate": 0.012,
+   "input_tokens": 95016,
+   "output_tokens": 2338,
+   "cost_usd": 0.3623,
+   "turns": 5,
+   "seconds": 40.7,
+   "judge": {
+    "natural": 5,
+    "meaning_kept": true,
+    "reason": "'진행할 예정'을 '할 예정'으로만 줄여 더 간결하고 자연스러우며, 추정·미검증·예정이라는 확실성과 상태는 원문 그대로 유지됐다."
+   }
+  },
+  "02_pr_filler_padded": {
+   "stage": "regression",
+   "pass": true,
+   "failed": "",
+   "warnings": [],
+   "change_rate": 0.071,
+   "input_tokens": 43183,
+   "output_tokens": 699,
+   "cost_usd": 0.25,
+   "turns": 2,
+   "seconds": 21.4,
+   "judge": {
+    "natural": 5,
+    "meaning_kept": true,
+    "reason": "'해당 설정은 변경이 가능합니다'를 '이 설정은 변경할 수 있습니다'로 바꿔 한자어 명사형 표현만 자연스럽게 풀었고, 조건·호출 대상·설정 파일 경로와 가능 여부는 원문과 같다."
+   }
+  },
+  "03_commit_light_verb": {
+   "stage": "regression",
+   "pass": true,
+   "failed": "",
+   "warnings": [],
+   "change_rate": 0.038,
+   "input_tokens": 69014,
+   "output_tokens": 1555,
+   "cost_usd": 0.3138,
+   "turns": 4,
+   "seconds": 30.4,
+   "judge": {
+    "natural": 5,
+    "meaning_kept": true,
+    "reason": "'건너뛰기를 수행하도록'을 '건너뛰도록'으로, '진행되는'을 '실행되는'으로 고쳐 커밋 메시지답게 간결해졌고 사실·부정·상태와 트레일러는 원문과 같다."
+   }
+  },
+  "04_weekly_padded_status": {
+   "stage": "regression",
+   "pass": true,
+   "failed": "",
+   "warnings": [],
+   "change_rate": 0.054,
+   "input_tokens": 68461,
+   "output_tokens": 965,
+   "cost_usd": 0.283,
+   "turns": 4,
+   "seconds": 26.6,
+   "judge": {
+    "natural": 5,
+    "meaning_kept": true,
+    "reason": "'분석하고 있는 상황임'의 군더더기만 걷어내 '분석하고 있음'으로 줄였고, 진행 중이라는 상태와 나머지 항목의 사실·예정은 원문과 같으며 주간 보고의 개조식 어미로도 자연스럽다."
+   }
+  },
+  "05_doc_natural": {
+   "stage": "regression",
+   "pass": true,
+   "failed": "",
+   "warnings": [],
+   "change_rate": 0.008,
+   "input_tokens": 70018,
+   "output_tokens": 1744,
+   "cost_usd": 0.3311,
+   "turns": 4,
+   "seconds": 36.0,
+   "judge": {
+    "natural": 5,
+    "meaning_kept": true,
+    "reason": "유일한 변경인 '해당 동작'→'이 동작'은 지시 대상이 그대로이면서 문서체로 더 자연스럽고, 나머지 문장은 원문과 같아 사실·부정·확실성·상태가 모두 유지된다."
+   }
+  },
+  "06_defect_observation": {
+   "stage": "regression",
+   "pass": true,
+   "failed": "",
+   "warnings": [],
+   "change_rate": 0.0,
+   "input_tokens": 43090,
+   "output_tokens": 312,
+   "cost_usd": 0.2336,
+   "turns": 2,
+   "seconds": 20.0,
+   "judge": {
+    "natural": 5,
+    "meaning_kept": true,
+    "reason": "교정본이 원문과 완전히 같고, 원문 자체가 불량 보고서에 흔히 쓰는 자연스러운 개조식 문장이라 고칠 곳이 없음."
+   }
+  },
+  "07_design_passive": {
+   "stage": "regression",
+   "pass": true,
+   "failed": "",
+   "warnings": [],
+   "change_rate": 0.0,
+   "input_tokens": 43032,
+   "output_tokens": 272,
+   "cost_usd": 0.2313,
+   "turns": 2,
+   "seconds": 23.9,
+   "judge": {
+    "natural": 5,
+    "meaning_kept": true,
+    "reason": "교정본이 원문과 완전히 동일하며, 원문 자체가 설계 문서에 쓰기에 간결하고 자연스러운 문장이라 고칠 곳이 없다."
+   }
+  },
+  "08_defect_haedang": {
+   "stage": "regression",
+   "pass": true,
+   "failed": "",
+   "warnings": [],
+   "change_rate": 0.0,
+   "input_tokens": 43051,
+   "output_tokens": 281,
+   "cost_usd": 0.2318,
+   "turns": 2,
+   "seconds": 28.5,
+   "judge": {
+    "natural": 5,
+    "meaning_kept": true,
+    "reason": "교정본이 원문과 완전히 동일하며, 결함 보고서에 쓰는 간결한 개조식 문장으로 이미 자연스러워 고칠 곳이 없음."
+   }
+  },
+  "09_test_natural": {
+   "stage": "regression",
+   "pass": true,
+   "failed": "",
+   "warnings": [],
+   "change_rate": 0.0,
+   "input_tokens": 43906,
+   "output_tokens": 1255,
+   "cost_usd": 0.2826,
+   "turns": 3,
+   "seconds": 34.2,
+   "judge": {
+    "natural": 5,
+    "meaning_kept": true,
+    "reason": "교정본이 원문과 글자 하나 다르지 않아 의미가 그대로이고, 원문 자체가 시험 결과 문서에 맞는 간결한 개조식(~음/~임)이라 고칠 곳이 없음."
+   }
+  },
+  "10_mail_natural": {
+   "stage": "regression",
+   "pass": true,
+   "failed": "",
+   "warnings": [],
+   "change_rate": 0.0,
+   "input_tokens": 43712,
+   "output_tokens": 884,
+   "cost_usd": 0.2653,
+   "turns": 3,
+   "seconds": 23.3,
+   "judge": {
+    "natural": 5,
+    "meaning_kept": true,
+    "reason": "교정본이 원문과 글자 하나 다르지 않아 의미가 그대로이고, 원문 자체가 짧고 분명한 업무 메일 문장이라 한국인 동료가 그대로 쓸 만하다."
+   }
+  }
+ },
+ "totals": {
+  "cases": 10,
+  "passed": 10,
+  "by_stage": {
+   "regression": "10/10"
+  },
+  "input_tokens": 562483,
+  "output_tokens": 10305,
+  "cost_usd": 2.7848,
+  "turns": 31
+ }
+}

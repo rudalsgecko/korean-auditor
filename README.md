@@ -177,6 +177,7 @@ python korean/scripts/html_apply.py page.html after.md -o page.new.html      # �
 | `korean/scripts/rebase_lines.py` | 점검한 뒤에 문서가 바뀌었을 때 교정을 지금 문서로 옮김. 새로 쓰인 줄은 다시 점검할 목록으로 냄 |
 | `.github/` | 제보 이슈 양식, CODEOWNERS, CI |
 | `tests/korean/` | `python -m pytest tests/korean` |
+| `tests/eval/` | 에이전트 평가 사례와 실행기. API 비용이 들어 손으로 돌립니다 ([tests/eval/README.md](tests/eval/README.md)) |
 
 ## 출처
 
