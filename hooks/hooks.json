@@ -1,0 +1,16 @@
+{
+  "description": "Keep ~/.humanizer-ko/bin/ pointing at this plugin version's scripts, so the scripts have a path that survives updates.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -I \"${CLAUDE_PLUGIN_ROOT}/korean/scripts/link.py\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

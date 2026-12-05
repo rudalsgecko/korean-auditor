@@ -41,7 +41,17 @@ Claude Code에서:
 
 **비공개 저장소라면** 백그라운드 업데이트가 평소 git 인증을 씁니다. `gh auth login` 뒤에 `gh auth setup-git`을 한 번 해 두세요. `GITHUB_TOKEN` 환경 변수만으로는 인증되지 않습니다.
 
-**권한 확인 줄이기.** 에이전트는 `python -I <플러그인 폴더>/korean/scripts/kdb.py ...` 형태로 스크립트를 부릅니다. 플러그인 폴더 경로는 버전마다 바뀌므로, 허용 규칙을 쓸 때는 경로를 와일드카드로 적습니다(예: `Bash(python -I *korean/scripts/kdb.py*)`, `ko_lint.py`도 같은 식). 규칙이 맞게 걸리는지는 `/permissions`에서 확인하세요.
+**고정 경로.** Claude Code는 플러그인을 버전마다 다른 폴더(`~/.claude/plugins/cache/korean-auditor/korean-auditor/<커밋>/`)에 설치합니다. 그래서 이 플러그인의 폴더는 업데이트할 때마다 바뀝니다. 대신 세션을 시작할 때마다 플러그인 훅이 `~/.humanizer-ko/bin/`에 작은 실행 파일을 만들어 두고, 이 파일이 현재 버전의 스크립트를 실행합니다. 에이전트와 스킬은 모두 이 고정 경로로 스크립트를 부르니, 권한 규칙이나 개인 스킬에서도 이 경로를 쓰면 됩니다.
+
+**권한 확인 줄이기.** `~/.claude/settings.json`의 `permissions.allow`에 넣습니다.
+
+```json
+"Bash(python -I ~/.humanizer-ko/bin/kdb.py *)",
+"Bash(python -I ~/.humanizer-ko/bin/ko_lint.py *)",
+"Bash(python -I ~/.humanizer-ko/bin/html_text.py *)"
+```
+
+`kdb.py issue`는 이 규칙에 걸려도 제보 스킬이 초안을 보여 주고 확인을 받은 뒤에만 실행합니다.
 
 ### 설정 (선택)
 
@@ -74,17 +84,17 @@ Claude Code에서:
 - `f58e988`은 지침 버전입니다. 트리 내용의 해시라서 같은 지침이면 어느 PC에서나 같습니다.
 - `pr/change/purpose-frame`은 그 줄에 적용한 처방의 위치입니다. PR 설명(`pr`)의 변경 내용 단락(`change`)에서 목적 설명 틀(`purpose-frame`)을 어떻게 할지 적은 처방이라는 뜻입니다.
 
-긴 문서나 HTML 페이지는 파일로 다룹니다. 아래 명령은 이 저장소를 받은 폴더에서 실행합니다.
+긴 문서나 HTML 페이지는 파일로 다룹니다.
 
 ```bash
-python korean/scripts/html_text.py page.html > before.md
-python korean/scripts/html_text.py page.html --json > blocks.json
+python ~/.humanizer-ko/bin/html_text.py page.html > before.md
+python ~/.humanizer-ko/bin/html_text.py page.html --json > blocks.json
 # korean-auditor에게: "before.md를 점검하고 교정본을 after.md에 써 줘. [B001] 식별자는 그대로 두고 줄을 합치거나 나누지 마."
-python korean/scripts/audit_report.py before.md after.md --blocks blocks.json -o report.html
-python korean/scripts/html_apply.py page.html after.md -o page.new.html      # 교정안을 페이지에 반영
+python ~/.humanizer-ko/bin/audit_report.py before.md after.md --blocks blocks.json -o report.html
+python ~/.humanizer-ko/bin/html_apply.py page.html after.md -o page.new.html      # 교정안을 페이지에 반영
 ```
 
-점검한 뒤에 페이지가 바뀌었으면 `rebase_lines.py before.md after.md now.md -o after_now.md --todo todo.md`로 교정을 옮기고, `todo.md`에 나온 줄만 다시 점검합니다. 에이전트에게 글을 넘길 때는 옮겨 적지 말고 파일 경로를 주세요. `html_apply.py`는 다시 뽑은 글이 교정본과 다르면 쓰지 않습니다.
+점검한 뒤에 페이지가 바뀌었으면 `python ~/.humanizer-ko/bin/rebase_lines.py before.md after.md now.md -o after_now.md --todo todo.md`로 교정을 옮기고, `todo.md`에 나온 줄만 다시 점검합니다. 에이전트에게 글을 넘길 때는 옮겨 적지 말고 파일 경로를 주세요. `html_apply.py`는 다시 뽑은 글이 교정본과 다르면 쓰지 않습니다.
 
 보고서는 다음을 차례로 보여 줍니다.
 - 고친 문장(지운 말과 넣은 말 표시)
@@ -144,6 +154,8 @@ python korean/scripts/html_apply.py page.html after.md -o page.new.html      # �
 | `.claude-plugin/` | 플러그인과 마켓플레이스 정의. `version`을 일부러 두지 않아 커밋마다 새 버전이 됩니다 |
 | `agents/korean-auditor.md` | 서브에이전트 |
 | `skills/report/` | 제보 스킬: 초안을 보여 주고 확인을 받은 뒤 GitHub 이슈로 올림 |
+| `hooks/hooks.json` | 세션 시작 훅: `link.py`로 `~/.humanizer-ko/bin/`을 현재 버전에 맞춤 |
+| `korean/scripts/link.py` | 버전이 바뀌어도 경로가 같은 실행 파일을 `~/.humanizer-ko/bin/`에 만듦 |
 | `guidelines/` | 팀 지침 트리 |
 | `korean/scripts/tree.py` | 트리 컴파일과 검사 (`--check`, `--json`, `--md`) |
 | `korean/scripts/kdb.py` | 가지 판별, 처방 합치기, 제보 (`show`, `resolve`, `status`, `ask`, `issue`) |
