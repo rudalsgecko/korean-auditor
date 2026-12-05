@@ -1,0 +1,37 @@
+# humanizer-kdb 설정. 비밀 값(GitHub 토큰)은 .env의 KDB_GITHUB_TOKEN에 둡니다.
+# 여기 없는 항목은 kdbsrv/config.py의 DEFAULTS 값을 씁니다.
+
+[server]
+host = "0.0.0.0"                         # 사내망에서 들어오게 모든 주소에서 받음. /admin은 127.0.0.1만 허용
+port = 8765
+public_url = "http://127.0.0.1:8765"     # 개인 링크와 설치 명령에 찍히는 주소. 배포 때 http://<호스트명>:8765 로 바꿈
+
+[paths]
+data = "data"
+logs = "logs"
+client = "../korean"                     # 에이전트 스크립트(kdb.py, ko_lint.py, harvest.py). 서버가 같은 코드로 가지를 판별함
+
+[daily]
+problems_per_person = 5                  # N
+measure_share = 0.15                     # 측정용 문제 비율
+pool_target = 40                         # 열린 문제를 이만큼 채움
+
+[llm]
+claude = "C:/Users/Kyungmin Lee/.local/bin/claude.exe"
+model = "sonnet"
+effort = "medium"
+timeout = 120
+daily_budget_usd = 5.0
+
+[github]
+# 시험 단계: github.com의 비공개 시험 저장소, 내 계정 토큰을 빌려 씀
+api_url = "https://api.github.com"       # 사내 GitHub은 https://<호스트>/api/v3
+repo = "rudalsgecko/ko-guidelines-sandbox"
+git_url = "https://github.com/rudalsgecko/ko-guidelines-sandbox.git"
+token_cmd = "gh auth token"              # .env에 KDB_GITHUB_TOKEN이 없을 때만 실행
+bot_login = "rudalsgecko"                # 봇이 쓰는 계정
+comment_approval = true                  # 봇과 승인자가 같은 계정인 동안 댓글 /찬성, /반대를 리뷰로 셈
+notice_issue = 0                         # 0이면 첫 실행 때 알림 이슈를 만들고 번호를 기억함
+pr_expire_days = 7
+max_open_per_group = 3
+poll_minutes = 10

@@ -122,6 +122,7 @@ python ~/.humanizer-ko/scripts/html_apply.py page.html after.md -o page.new.html
 | `korean/seed-guidelines.json` | 저장소에 닿기 전 기본 지침. 예문은 모두 지어낸 것입니다 |
 | `korean/install.py` | 설치, 갱신, 제거 |
 | `tests/korean/` | `python -m pytest tests/korean` |
+| `server/` | 지침 투표 서버(수집, 문제 생성, 투표, 증류, 지침 저장소 PR). 같은 저장소의 `korean/scripts`를 그대로 불러 가지를 판별합니다. 자세한 내용은 [server/README.md](server/README.md) |
 
 ## 출처
 
