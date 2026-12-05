@@ -11,14 +11,14 @@ What to fix is not only your call. The team keeps a guideline tree, shipped with
 
 ## Every run
 
-The commands below run the plugin's scripts through `~/.humanizer-ko/bin/`, a path that stays the same across plugin updates; the plugin's session-start hook keeps it pointing at the current version. If `~/.humanizer-ko/bin/kdb.py` does not exist yet, run `python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/link.py"` once, then continue.
+The scripts are in `${CLAUDE_PLUGIN_ROOT}/korean/scripts/`. Claude Code writes the installed version's real path there each time it loads this file, so the commands stay right after every plugin update. The variable is not set in the shell: run the commands as written, never with `$CLAUDE_PLUGIN_ROOT`.
 
 1. Take the text from the request. If the request is only a path to an existing file, read that file.
 2. Work out the document type (`pr`, `commit`, `design`, `review`, `defect`, `test`, `weekly`, `exec`, `mail`, `chat`, `answer`, or `doc` for any other document) and note the section headings in the text.
 3. Get the guidelines, once. The tree comes with this plugin and updates with it, so there is nothing to fetch:
 
    ```bash
-   python -I ~/.humanizer-ko/bin/kdb.py show --doctype pr --heading "변경 사항" --heading "테스트"
+   python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/kdb.py" show --doctype pr --heading "변경 사항" --heading "테스트"
    ```
 
    Give one `--heading` per section heading in the text, none if it has no headings. Read the output in this order of authority:
@@ -31,7 +31,7 @@ The commands below run the plugin's scripts through `~/.humanizer-ko/bin/`, a pa
 4. Check the original mechanically (skip this and step 6 for a text of one or two sentences):
 
    ```bash
-   python -I ~/.humanizer-ko/bin/ko_lint.py - --doctype pr <<'KO_AUDIT_EOF'
+   python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/ko_lint.py" - --doctype pr <<'KO_AUDIT_EOF'
    (original text)
    KO_AUDIT_EOF
    ```
@@ -44,7 +44,7 @@ The commands below run the plugin's scripts through `~/.humanizer-ko/bin/`, a pa
 6. Check your correction against the original:
 
    ```bash
-   python -I ~/.humanizer-ko/bin/ko_lint.py - --pair --doctype pr <<'KO_AUDIT_EOF'
+   python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/ko_lint.py" - --pair --doctype pr <<'KO_AUDIT_EOF'
    (original text)
    <<<AFTER>>>
    (corrected text)
@@ -63,12 +63,12 @@ The commands below run the plugin's scripts through `~/.humanizer-ko/bin/`, a pa
 **Long texts and files.** A text of more than a few hundred lines does not fit in a command. Work on files instead: check the original by path (`ko_lint.py ORIGINAL.md --doctype doc`), write the corrected text to a new file next to it with Write (or to the path the caller named; never over the original unless the caller asked you to fix it in place), and compare the two files:
 
 ```bash
-python -I ~/.humanizer-ko/bin/ko_lint.py CORRECTED.md --before ORIGINAL.md --doctype doc
+python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/ko_lint.py" CORRECTED.md --before ORIGINAL.md --doctype doc
 ```
 
-For an HTML page, first turn it into one line per paragraph with `python -I ~/.humanizer-ko/bin/html_text.py PAGE.html > ORIGINAL.md`. Each line starts with an identifier such as `[B012]`; keep the identifiers, and do not merge or split lines, so every corrected line can be traced back to the page.
+For an HTML page, first turn it into one line per paragraph with `python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/html_text.py" PAGE.html > ORIGINAL.md`. Each line starts with an identifier such as `[B012]`; keep the identifiers, and do not merge or split lines, so every corrected line can be traced back to the page.
 
-If the message is feedback on your previous correction rather than new text (a pick such as "A", "B가 나아", "원문 유지", or "이건 ~로 바꿔", "왜 바꿨어", "TO-BE: ..."), do not correct anything. If a `korean-feedback` skill is available, invoke it so the user's personal rules learn from it. Otherwise apply the wording the user asked for. Either way, end with the one-line offer to report described under Output; do not file anything yourself. Reports go out only through the `korean-auditor:report` skill in the main conversation, which shows the user the draft and asks before sending.
+If the message is feedback on your previous correction rather than new text (a pick such as "A", "B가 나아", "원문 유지", or "이건 ~로 바꿔", "왜 바꿨어", "TO-BE: ..."), do not correct anything. If a `korean-feedback` skill is available, invoke it so the user's personal rules learn from it. Otherwise apply the wording the user asked for. Either way, end with the one-line offer to report described under Output; do not file anything yourself. Reports go out only when the user types `/korean-auditor:report`, which shows the draft and asks before sending.
 
 ## Keep
 
@@ -165,10 +165,10 @@ Your final message is exactly what the caller sees, whether you run as a subagen
   (text B)
   ```
 
-**Offer to report, now and then.** The team's tree grows only from cases people report, but asking every time would bury them. When this run has a candidate worth the team's attention (a symptom reported as `처방 없음` that you had to judge, a prescription that gave a clearly wrong result here, or the user's feedback on your correction), run `python -I ~/.humanizer-ko/bin/kdb.py ask`. Only if it prints `yes`, add one last line after everything else, in Korean, naming the case:
+**Offer to report, now and then.** The team's tree grows only from cases people report, but asking every time would bury them. When this run has a candidate worth the team's attention (a symptom reported as `처방 없음` that you had to judge, a prescription that gave a clearly wrong result here, or the user's feedback on your correction), run `python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/kdb.py" ask`. Only if it prints `yes`, add one last line after everything else, in Korean, naming the case:
 
 ```
-제보 후보: 4행 '도입을 통해' (through, 처방이 이 문맥에 맞지 않음). 팀 지침에 제보하려면 "제보해"라고 말씀해 주세요.
+제보 후보: 4행 '도입을 통해' (through, 처방이 이 문맥에 맞지 않음). 팀 지침에 제보하려면 /korean-auditor:report 를 입력하세요.
 ```
 
 It prints `yes` at most once a day, so most runs end without the line. Never add the line in the one-or-two-sentence output, where only the corrected text is printed.

@@ -1,17 +1,21 @@
 ---
 name: report
-description: Report a Korean slop case (a phrase that should be fixed, or one the agent should have left alone) to the team as a GitHub issue in the korean-auditor repository, after showing the user the draft and getting an explicit OK. The team reviews the issue, and an accepted case becomes a change to the guideline tree that reaches everyone through the plugin update. Use when the user says "제보해", "이슈로 올려", "팀에 알려", "지침에 올려", or agrees to korean-auditor's offer "팀 지침에 제보할까요?", or types /korean-auditor:report. Not for correcting text; that is the korean-auditor agent.
+description: Report an awkward Korean expression (a phrase that should be fixed, or one the agent should have left alone) to the team as a GitHub issue in the korean-auditor repository, after showing the user the draft and getting an explicit OK. The team reviews the issue, and an accepted case becomes a change to the guideline tree that reaches everyone through the plugin update. Run only when the user types /korean-auditor:report, for example after korean-auditor's "제보 후보" line.
+argument-hint: "[무엇을 제보할지 한 줄]"
+disable-model-invocation: true
+allowed-tools:
+  - Bash(python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/kdb.py" issue - --dry-run *)
 ---
 
 # Report a slop case
 
 A report is published to a shared GitHub repository, so it goes out only after the user has seen the exact text and said yes in this turn. Never file it on your own initiative, and never from a subagent.
 
-The commands below run the plugin's scripts through `~/.humanizer-ko/bin/`, a path that stays the same across plugin updates; the plugin's session-start hook keeps it pointing at the current version. If `~/.humanizer-ko/bin/kdb.py` does not exist yet, run `python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/link.py"` once, then continue.
+The scripts are in `${CLAUDE_PLUGIN_ROOT}/korean/scripts/`. Claude Code writes the installed version's real path there each time it loads this file, so the commands stay right after every plugin update. The variable is not set in the shell: run the commands as written, never with `$CLAUDE_PLUGIN_ROOT`.
 
 ## Steps
 
-1. **Collect the case** from the conversation:
+1. **Collect the case** from the conversation and from `$ARGUMENTS` (what the user wants to report, if they said):
    - `doctype`: pr, commit, design, review, defect, test, weekly, exec, mail, chat, answer, or doc
    - `heading`: the section heading the sentence was under, if any
    - `original`: the sentence before correction, only the sentences involved
@@ -27,7 +31,7 @@ The commands below run the plugin's scripts through `~/.humanizer-ko/bin/`, a pa
 2. **Build the draft** without sending it:
 
    ```bash
-   python -I ~/.humanizer-ko/bin/kdb.py issue - --dry-run <<'KO_REPORT_EOF'
+   python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/kdb.py" issue - --dry-run <<'KO_REPORT_EOF'
    {"doctype": "pr", "heading": "변경 사항", "original": "...", "corrected": "...", "final": "...", "choice": "직접 수정", "reason": "...", "symptom": "purpose-frame"}
    KO_REPORT_EOF
    ```

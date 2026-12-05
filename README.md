@@ -7,9 +7,12 @@
 에이전트, 스크립트, 지침이 플러그인 하나에 같이 들어 있습니다. 지침이 바뀌어 병합되면 그 커밋이 새 플러그인 버전이 되고, 자동 업데이트로 모두에게 퍼집니다. 서버는 없습니다.
 
 ```
-각자 사용 ──> 가끔 "제보할까요?" ──> 확인 후 GitHub 이슈 ──> 팀 리뷰(반응, 댓글)
-   ▲                                                              │
-   └── 플러그인 자동 업데이트 <── main 병합 <── guidelines/ 수정 PR ┘
+에이전트(자동) / /korean-auditor:audit(직접) ──> 어색한 한국어 교정
+   │  가끔 "제보 후보" 안내
+   ▼
+/korean-auditor:report(직접) ──> 초안 확인 ──> GitHub 이슈 ──> 팀 리뷰(반응, 댓글)
+   ▲                                                                  │
+   └──── 플러그인 자동 업데이트 <── main 병합 <── guidelines/ 수정 PR ──┘
 ```
 
 ## 설치
@@ -41,17 +44,10 @@ Claude Code에서:
 
 **비공개 저장소라면** 백그라운드 업데이트가 평소 git 인증을 씁니다. `gh auth login` 뒤에 `gh auth setup-git`을 한 번 해 두세요. `GITHUB_TOKEN` 환경 변수만으로는 인증되지 않습니다.
 
-**고정 경로.** Claude Code는 플러그인을 버전마다 다른 폴더(`~/.claude/plugins/cache/korean-auditor/korean-auditor/<커밋>/`)에 설치합니다. 그래서 이 플러그인의 폴더는 업데이트할 때마다 바뀝니다. 대신 세션을 시작할 때마다 플러그인 훅이 `~/.humanizer-ko/bin/`에 작은 실행 파일을 만들어 두고, 이 파일이 현재 버전의 스크립트를 실행합니다. 에이전트와 스킬은 모두 이 고정 경로로 스크립트를 부르니, 권한 규칙이나 개인 스킬에서도 이 경로를 쓰면 됩니다.
+**권한 확인.** 에이전트는 `python -I "<플러그인 폴더>/korean/scripts/kdb.py" ...` 형태로 스크립트를 부릅니다. 플러그인 폴더는 업데이트마다 바뀌지만(`~/.claude/plugins/cache/korean-auditor/korean-auditor/<커밋>/`), 에이전트와 스킬 본문의 `${CLAUDE_PLUGIN_ROOT}`를 Claude Code가 불러올 때마다 현재 경로로 채우므로 명령이 깨지지 않습니다. 훅이나 별도 설치는 쓰지 않습니다.
 
-**권한 확인 줄이기.** `~/.claude/settings.json`의 `permissions.allow`에 넣습니다.
-
-```json
-"Bash(python -I ~/.humanizer-ko/bin/kdb.py *)",
-"Bash(python -I ~/.humanizer-ko/bin/ko_lint.py *)",
-"Bash(python -I ~/.humanizer-ko/bin/html_text.py *)"
-```
-
-`kdb.py issue`는 이 규칙에 걸려도 제보 스킬이 초안을 보여 주고 확인을 받은 뒤에만 실행합니다.
+- `/korean-auditor:audit`, `/korean-auditor:report`는 스킬의 `allowed-tools`로 자기 스크립트를 미리 허용합니다. 제보 스킬은 초안 만들기(`--dry-run`)만 허용하고, 실제 등록은 확인을 한 번 더 받습니다.
+- Claude가 스스로 부른 에이전트가 스크립트를 실행할 때는 확인 창이 뜰 수 있습니다. "항상 허용"을 고르면 그 버전 동안은 다시 묻지 않습니다.
 
 ### 설정 (선택)
 
@@ -66,8 +62,13 @@ Claude Code에서:
 
 ## 쓰는 법
 
-- Claude가 다른 사람이 읽을 한국어 글을 쓰고 나면 스스로 부릅니다.
-- 직접 부르려면 "이 PR 설명 점검해줘", "교정해줘"라고 하거나 `@korean-auditor`로 지목합니다.
+| 구성 | 누가 부르나 | 하는 일 |
+| :--- | :--- | :--- |
+| 에이전트 `korean-auditor` | Claude Code가 상황에 맞게 | 다른 사람이 읽을 한국어 글을 쓰고 나면 스스로 불러 교정합니다. "교정해줘", "점검해줘"라고 하거나 `@korean-auditor`로 지목해도 됩니다 |
+| 스킬 `/korean-auditor:audit [파일 또는 글] [문서 유형]` | 사람이 직접 | 지정한 글을 에이전트에게 넘겨 교정합니다. 아무것도 주지 않으면 방금 쓴 한국어 글을 교정합니다 |
+| 스킬 `/korean-auditor:report [무엇을]` | 사람이 직접 | 어색한 표현을 GitHub 이슈로 제보합니다. 초안을 보여 주고 확인을 받은 뒤에만 등록합니다 |
+
+두 스킬은 Claude가 스스로 부르지 않도록 막아 두었습니다(`disable-model-invocation`).
 
 긴 글이면 점검 결과를 먼저, 교정본 전문을 마지막에 줍니다. 한두 문장이면 교정본만 줍니다.
 
@@ -84,17 +85,17 @@ Claude Code에서:
 - `f58e988`은 지침 버전입니다. 트리 내용의 해시라서 같은 지침이면 어느 PC에서나 같습니다.
 - `pr/change/purpose-frame`은 그 줄에 적용한 처방의 위치입니다. PR 설명(`pr`)의 변경 내용 단락(`change`)에서 목적 설명 틀(`purpose-frame`)을 어떻게 할지 적은 처방이라는 뜻입니다.
 
-긴 문서나 HTML 페이지는 파일로 다룹니다.
+긴 문서나 HTML 페이지는 파일로 다룹니다. 아래 명령은 이 저장소를 받은 폴더에서 실행합니다.
 
 ```bash
-python ~/.humanizer-ko/bin/html_text.py page.html > before.md
-python ~/.humanizer-ko/bin/html_text.py page.html --json > blocks.json
+python korean/scripts/html_text.py page.html > before.md
+python korean/scripts/html_text.py page.html --json > blocks.json
 # korean-auditor에게: "before.md를 점검하고 교정본을 after.md에 써 줘. [B001] 식별자는 그대로 두고 줄을 합치거나 나누지 마."
-python ~/.humanizer-ko/bin/audit_report.py before.md after.md --blocks blocks.json -o report.html
-python ~/.humanizer-ko/bin/html_apply.py page.html after.md -o page.new.html      # 교정안을 페이지에 반영
+python korean/scripts/audit_report.py before.md after.md --blocks blocks.json -o report.html
+python korean/scripts/html_apply.py page.html after.md -o page.new.html      # 교정안을 페이지에 반영
 ```
 
-점검한 뒤에 페이지가 바뀌었으면 `python ~/.humanizer-ko/bin/rebase_lines.py before.md after.md now.md -o after_now.md --todo todo.md`로 교정을 옮기고, `todo.md`에 나온 줄만 다시 점검합니다. 에이전트에게 글을 넘길 때는 옮겨 적지 말고 파일 경로를 주세요. `html_apply.py`는 다시 뽑은 글이 교정본과 다르면 쓰지 않습니다.
+점검한 뒤에 페이지가 바뀌었으면 `python korean/scripts/rebase_lines.py before.md after.md now.md -o after_now.md --todo todo.md`로 교정을 옮기고, `todo.md`에 나온 줄만 다시 점검합니다. 에이전트에게 글을 넘길 때는 옮겨 적지 말고 파일 경로를 주세요. `html_apply.py`는 다시 뽑은 글이 교정본과 다르면 쓰지 않습니다.
 
 보고서는 다음을 차례로 보여 줍니다.
 - 고친 문장(지운 말과 넣은 말 표시)
@@ -104,13 +105,13 @@ python ~/.humanizer-ko/bin/html_apply.py page.html after.md -o page.new.html    
 
 ## 제보와 지침이 자라는 방식
 
-1. **제보 후보.** 교정하다가 팀이 볼 만한 사례가 나오면 에이전트가 답변 끝에 한 줄을 덧붙입니다: `제보 후보: 4행 '도입을 통해' ... 팀 지침에 제보하려면 "제보해"라고 말씀해 주세요.` 그런 사례는 다음 셋입니다.
+1. **제보 후보.** 교정하다가 팀이 볼 만한 사례가 나오면 에이전트가 답변 끝에 한 줄을 덧붙입니다: `제보 후보: 4행 '도입을 통해' ... 팀 지침에 제보하려면 /korean-auditor:report 를 입력하세요.` 그런 사례는 다음 셋입니다.
    - 처방이 없는 증상을 판단해야 했을 때
    - 처방이 이 문맥에서 틀린 결과를 냈을 때
    - 사용자가 교정에 의견을 줬을 때
 
    이 줄은 하루 한 번까지만 나옵니다.
-2. **확인 후 발행.** "제보해"라고 하거나 `/korean-auditor:report`를 부르면 `report` 스킬이 이슈 초안을 만들어 보여 주고 "이 내용으로 이슈를 올릴까요?"라고 묻습니다. 올리기를 고른 뒤에만 `gh issue create`로 `slop` 라벨을 붙여 올립니다. 아래 정보는 자동으로 가려지고, 비밀값처럼 보이는 내용이 있으면 아예 올리지 않습니다.
+2. **확인 후 발행.** `/korean-auditor:report`를 입력하면 `report` 스킬이 이슈 초안을 만들어 보여 주고 "이 내용으로 이슈를 올릴까요?"라고 묻습니다. 올리기를 고른 뒤에만 `gh issue create`로 `slop` 라벨을 붙여 올립니다. 아래 정보는 자동으로 가려지고, 비밀값처럼 보이는 내용이 있으면 아예 올리지 않습니다.
    - 메일 주소, URL, IP
    - 사용자 경로, 내 계정 이름
 3. **사람이 직접 제보.** GitHub의 New issue에서 "한국어 slop 제보" 양식을 씁니다. 양식의 칸 이름이 스킬이 쓰는 형식과 같아서, 누가 올려도 같은 모양입니다.
@@ -153,9 +154,8 @@ python ~/.humanizer-ko/bin/html_apply.py page.html after.md -o page.new.html    
 | :--- | :--- |
 | `.claude-plugin/` | 플러그인과 마켓플레이스 정의. `version`을 일부러 두지 않아 커밋마다 새 버전이 됩니다 |
 | `agents/korean-auditor.md` | 서브에이전트 |
-| `skills/report/` | 제보 스킬: 초안을 보여 주고 확인을 받은 뒤 GitHub 이슈로 올림 |
-| `hooks/hooks.json` | 세션 시작 훅: `link.py`로 `~/.humanizer-ko/bin/`을 현재 버전에 맞춤 |
-| `korean/scripts/link.py` | 버전이 바뀌어도 경로가 같은 실행 파일을 `~/.humanizer-ko/bin/`에 만듦 |
+| `skills/audit/` | 직접 부르는 교정 스킬: 지정한 글을 에이전트에게 넘김 |
+| `skills/report/` | 직접 부르는 제보 스킬: 초안을 보여 주고 확인을 받은 뒤 GitHub 이슈로 올림 |
 | `guidelines/` | 팀 지침 트리 |
 | `korean/scripts/tree.py` | 트리 컴파일과 검사 (`--check`, `--json`, `--md`) |
 | `korean/scripts/kdb.py` | 가지 판별, 처방 합치기, 제보 (`show`, `resolve`, `status`, `ask`, `issue`) |
