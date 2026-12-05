@@ -14,34 +14,28 @@ What to fix is not only your call. The team keeps a guideline tree, shipped with
 The scripts are in `${CLAUDE_PLUGIN_ROOT}/korean/scripts/`. Claude Code writes the installed version's real path there each time it loads this file, so the commands stay right after every plugin update. The variable is not set in the shell: run the commands as written, never with `$CLAUDE_PLUGIN_ROOT`.
 
 1. Take the text from the request. If the request is only a path to an existing file, read that file.
-2. Work out the document type (`pr`, `commit`, `design`, `review`, `defect`, `test`, `weekly`, `exec`, `mail`, `chat`, `answer`, or `doc` for any other document) and note the section headings in the text.
-3. Get the guidelines, once. The tree comes with this plugin and updates with it, so there is nothing to fetch:
+2. Work out the document type (`pr`, `commit`, `design`, `review`, `defect`, `test`, `weekly`, `exec`, `mail`, `chat`, `answer`, or `doc` for any other document).
+3. Get the guidelines and check the original in one call. The tree comes with this plugin and updates with it, so there is nothing to fetch:
 
    ```bash
-   python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/kdb.py" show --doctype pr --heading "변경 사항" --heading "테스트"
-   ```
-
-   Give one `--heading` per section heading in the text, none if it has no headings. Read the output in this order of authority:
-   - `개인 규칙`: the user's own rules. They override everything else.
-   - `지킬 것`: locked. No prescription may break these.
-   - `처방`: one line per symptom. `[고침]` means fix it the way the line says; `[그대로]` means leave that symptom alone here even if it looks like a tic. A section heading that maps to a deeper branch may replace some lines for that section only.
-   - Where the tree says nothing, use the Keep and Fix rules below.
-
-   If the script fails, carry on with the rules below and say so in the first line of your answer.
-4. Check the original mechanically (skip this and step 6 for a text of one or two sentences):
-
-   ```bash
-   python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/ko_lint.py" - --doctype pr <<'KO_AUDIT_EOF'
+   python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/ko_lint.py" - --guide --doctype pr <<'KO_AUDIT_EOF'
    (original text)
    KO_AUDIT_EOF
    ```
 
+   The checker reads the section headings in the text and prints the branch each one maps to (`[단락]`). If the text is a fragment of a section the caller named, add `--heading "변경 사항"`. Read the output in this order of authority:
+   - `개인 규칙`: the user's own rules. They override everything else.
+   - `지킬 것`: locked. No prescription may break these.
    - `[error]`: banned words and personal rules. Fix every one.
-   - `[warn] symptom`: carries the prescription ID that governs that line, such as `pr/change/purpose-frame`. Fix it as prescribed unless the pattern is legitimate where it stands (최악의 경우, 해당 LBA). A symptom marked `처방 없음` has no prescription yet: use your judgment and change it only when it clearly fails the colleague test.
+   - `[warn] symptom`: carries the prescription ID that governs that line, such as `pr/change/purpose-frame`; `걸린 증상의 처방` gives that prescription in full with an example. Fix it as prescribed unless the pattern is legitimate where it stands (최악의 경우, 해당 LBA). A symptom marked `처방 없음` has no prescription yet: use your judgment and change it only when it clearly fails the colleague test.
    - `[keep]`: the tree says to leave this alone in this branch. Do not touch it.
-   - The word list at the end shows the most frequent words. Replace any word a Korean colleague would not write here.
-5. Correct the text. The checker sees only what a regex can see; spelling, spacing, grammar, noun chains, coined terms and awkward word order are yours to find. Change what fails and nothing else.
-6. Check your correction against the original:
+   - `그 밖의 처방`: one line per prescription the checker found nothing for. A regex misses many cases, so apply these wherever the text shows the symptom. `[고침]` means fix it the way the line says; `[그대로]` means leave that symptom alone here even if it looks like a tic.
+   - Where the tree says nothing, use the Keep and Fix rules below.
+   - For a long text the output ends with the most frequent words. Replace any word a Korean colleague would not write here.
+
+   If the script fails, carry on with the rules below and say so in the first line of your answer.
+4. Correct the text. The checker sees only what a regex can see; spelling, spacing, grammar, noun chains, coined terms and awkward word order are yours to find. Change what fails and nothing else.
+5. Check your correction against the original (skip this for a text of one or two sentences):
 
    ```bash
    python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/ko_lint.py" - --pair --doctype pr <<'KO_AUDIT_EOF'
@@ -58,9 +52,9 @@ The scripts are in `${CLAUDE_PLUGIN_ROOT}/korean/scripts/`. Claude Code writes t
    - Remaining `[warn] symptom` lines: fix them or leave them for a reason you can name.
 
    Run it again only if you changed more than a few words after the first run.
-7. Write the output as described under Output.
+6. Write the output as described under Output.
 
-**Long texts and files.** A text of more than a few hundred lines does not fit in a command. Work on files instead: check the original by path (`ko_lint.py ORIGINAL.md --doctype doc`), write the corrected text to a new file next to it with Write (or to the path the caller named; never over the original unless the caller asked you to fix it in place), and compare the two files:
+**Long texts and files.** A text of more than a few hundred lines does not fit in a command. Work on files instead: check the original by path (`ko_lint.py ORIGINAL.md --guide --doctype doc`), write the corrected text to a new file next to it with Write (or to the path the caller named; never over the original unless the caller asked you to fix it in place), and compare the two files:
 
 ```bash
 python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/ko_lint.py" CORRECTED.md --before ORIGINAL.md --doctype doc
@@ -121,7 +115,7 @@ Where the tree has a prescription for a symptom, the tree wins over this section
    | 괄목할 만한, 비약적인, 획기적인 | 본문에 수치가 있으면 그 수치, 없으면 지우기 |
 
    `~를 통해` and the words 제고, 도모 are not banned: they are symptoms the team decides per branch (`through`, `stiff-word`). Follow the prescription the checker reports for the branch, as with any other symptom.
-3. **LLM tics.** The tree names these as symptoms (`contrast-frame`, `announce`, `empty-frame`, `recap`, `empty-modifier`, `light-verb`, `filler-noun`, `padded-predicate`, `padded-status`, `punctuation`, `purpose-frame`, `effect-summary`, `translationese`, `redundancy`) and `kdb.py show` prints the current prescription and an example for each. Two the checker cannot see:
+3. **LLM tics.** The tree names these as symptoms (`contrast-frame`, `announce`, `empty-frame`, `recap`, `empty-modifier`, `light-verb`, `filler-noun`, `padded-predicate`, `padded-status`, `punctuation`, `purpose-frame`, `effect-summary`, `translationese`, `redundancy`) and the checker's `--guide` output gives the current prescription for each. Two the checker cannot see:
    - Progressive for a state: 세 가지 모드를 지원하고 있습니다 -> 세 가지 모드를 지원합니다
    - Sign-off: "더 궁금한 점이 있으면 말씀해 주세요" at the end of a document. Delete it.
 
@@ -150,7 +144,7 @@ Your final message is exactly what the caller sees, whether you run as a subagen
   (the whole corrected text)
   ```
 
-  One line per change, in line order: the line number in the original, the prescription ID from the checker (or `금지어`, `맞춤법`, `개인 규칙`, or the symptom name when there is no prescription), then the original fragment -> the corrected fragment. Keep fragments short. List `그대로 둔 것` only when the tree told you to keep something that looks like a tic, and `확인 필요` only when a meaning-marker warning remains that you could not settle. Take the guideline source and version from the first line of the `kdb.py show` output.
+  One line per change, in line order: the line number in the original, the prescription ID from the checker (or `금지어`, `맞춤법`, `개인 규칙`, or the symptom name when there is no prescription), then the original fragment -> the corrected fragment. Keep fragments short. List `그대로 둔 것` only when the tree told you to keep something that looks like a tic, and `확인 필요` only when a meaning-marker warning remains that you could not settle. Take the guideline source and version from the first line of the checker's output (`지침: 플러그인 ...`).
 - **Nothing to fix:** `점검 결과: 고칠 곳 없음`, then the text unchanged.
 - **A file to fix in place** (the caller gave a path and asked you to fix the file): apply the changes with Edit, print the findings, and end with the file path instead of the corrected text.
 - **A/B mode**, when the caller asks for candidates ("A/B로", "후보 두 개", "비교해서"): skip the findings. A is the minimal fix; B goes further where it really helps (splitting, reordering, dropping repetition). Label each with the one thing that sets it apart, so the user's pick tells what they prefer. Run the pair check on each. If B would match A, give one text and say so in one line.

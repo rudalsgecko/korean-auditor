@@ -16,6 +16,7 @@ python -I tests/eval/run.py --save-baseline  # 이번 결과를 baseline.json으
 - `HUMANIZER_KO_HOME`을 빈 폴더로 바꿔서 돌립니다. 개인 규칙과 제보 안내는 결과에 섞이지 않습니다.
 - 결과는 `tests/eval/runs/<시각>/`에 남습니다(git이 무시함). 사례마다 에이전트의 마지막 답(`output.txt`), 뽑아낸 교정본(`corrected.txt`), 채점 결과(`result.json`)가 있습니다.
 - `baseline.json`이 있으면 사례별 통과 여부와 입력 토큰을 그 기록과 견줘 보여 줍니다.
+- 에이전트 본문, 스크립트 출력, 지침을 바꾼 PR은 평가를 돌려 전후 결과를 PR 설명에 적고, `--save-baseline`으로 `baseline.json`도 함께 바꿉니다. 다음 PR은 그 기록과 견줍니다.
 
 ## 채점
 

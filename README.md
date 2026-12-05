@@ -132,9 +132,13 @@ python korean/scripts/html_apply.py page.html after.md -o page.new.html      # �
 
 ## 에이전트가 하는 일
 
-1. `kdb.py show --doctype pr --heading "변경 사항"`으로 지침을 받습니다. 플러그인에 든 `guidelines/`를 그 자리에서 컴파일하므로 받아 올 것도, 캐시도 없습니다.
-2. `ko_lint.py`로 원문을 점검합니다. 금지어는 오류로 나오고, 증상은 그 가지의 처방(고침, 그대로)과 함께 나옵니다.
-3. 교정한 뒤 `ko_lint.py --pair`로 원문과 견줍니다.
+1. `ko_lint.py --guide --doctype pr`로 원문을 점검하면서 지침도 함께 받습니다. 플러그인에 든 `guidelines/`를 그 자리에서 컴파일하므로 받아 올 것도, 캐시도 없습니다.
+   - 금지어는 오류로 나오고, 증상은 그 가지의 처방(고침, 그대로)과 함께 나옵니다.
+   - 지킬 것은 모두 나옵니다. 처방은 걸린 증상만 예시까지 나오고, 나머지는 한 줄씩 나옵니다.
+   - 낱말 빈도 목록은 20줄이 넘는 글에서만 나옵니다(`--words`로 늘 볼 수 있음).
+2. 교정한 뒤 `ko_lint.py --pair`로 원문과 견줍니다.
+
+트리 전체를 보려면 `kdb.py show --doctype pr`를 씁니다.
 
 `--pair`가 잡는 것:
 

@@ -8,6 +8,7 @@ import os
 
 import pytest
 
+import kdb
 import ko_lint
 
 GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "golden")
@@ -142,3 +143,62 @@ def test_register_of():
     assert ko_lint.register_of("- 로그 확인함\n- 원인 분석 중임") == "개조"
     assert ko_lint.register_of("로그를 확인했다. 원인은 캐시다.") == "다"
     assert ko_lint.register_of("확인했어요. 캐시 문제죠.") == "해요"
+
+
+# ----------------------------------------------------------------- --guide
+
+INFO = {"source": "plugin", "version": "test", "dir": ""}
+
+
+def guide(text, g, doctype, heading=""):
+    r = ko_lint.lint(text, g, doctype, heading=heading)
+    d = kdb.build_show(g, INFO, doctype, ko_lint.headings_in(text, heading), {})
+    return ko_lint.branch_lines(d), "\n".join(ko_lint.guide_lines(r, d, g))
+
+
+def section(out, title):
+    """Lines of the '## title' section of the guide output."""
+    body = out.split("## " + title, 1)[1]
+    return body.split("\n## ", 1)[0]
+
+
+def test_guide_gives_found_prescriptions_in_full_and_the_rest_in_one_line(seed):
+    _, out = guide("해당 설정은 config/ci.yaml에서 바꿀 수 있습니다.\n", seed, "pr")
+    found, rest = section(out, "걸린 증상의 처방"), section(out, "그 밖의 처방")
+    assert "- filler-noun [고침]" in found and "AS-IS:" in found and "TO-BE:" in found
+    assert "filler-noun" not in rest
+    assert "- announce [고침]" in rest and "AS-IS" not in rest
+    assert sum(1 for x in rest.splitlines() if x.startswith("- ")) == len(seed["nodes"][""]["rx"]) - 1
+
+
+def test_guide_lists_every_guard_and_the_branch_of_each_heading(tree):
+    branches, out = guide("## 변경 사항\n\n이 변경은 재시도를 추가하기 위한 것입니다.\n", tree, "pr")
+    assert branches == ['[단락] 제목 "변경 사항" -> pr/change (PR 설명 > 변경 내용)']
+    for gid in tree["nodes"][""]["guards"]:
+        assert "- %s " % gid in section(out, "지킬 것")
+    assert "- pr/change/purpose-frame [고침]" in section(out, "걸린 증상의 처방")
+
+
+def test_guide_shows_a_keep_prescription_that_was_found(tree):
+    _, out = guide("해당 LBA에서만 읽기 오류가 발생함.\n", tree, "defect")
+    assert "- defect/filler-noun [그대로]" in section(out, "걸린 증상의 처방")
+
+
+def test_heading_given_for_a_fragment_picks_the_branch(tree):
+    branches, _ = guide("이 변경은 재시도를 추가하기 위한 것입니다.\n", tree, "pr", heading="변경 사항")
+    assert branches == ['[단락] 제목 "변경 사항" -> pr/change (PR 설명 > 변경 내용)']
+
+
+@pytest.mark.parametrize("lines, flags, shown", [
+    (3, [], False),
+    (3, ["--words"], True),
+    (ko_lint.WORDS_MIN_LINES, [], True),
+])
+def test_word_list_only_for_long_texts(lines, flags, shown, home, tmp_path, capsys):
+    f = tmp_path / "t.md"
+    f.write_text("".join("%d번째 줄에서 설정을 확인합니다.\n" % i for i in range(lines)), encoding="utf-8")
+    with pytest.raises(SystemExit):
+        ko_lint.main([str(f), "--guide", "--doctype", "doc"] + flags)
+    out = capsys.readouterr().out
+    assert "## 지킬 것" in out
+    assert ("words:" in out) == shown
