@@ -202,3 +202,11 @@ def test_word_list_only_for_long_texts(lines, flags, shown, home, tmp_path, caps
     out = capsys.readouterr().out
     assert "## 지킬 것" in out
     assert ("words:" in out) == shown
+
+
+def test_bundled_tree_keeps_haedang_in_defect_reports_only(seed):
+    text = "해당 LBA에서만 읽기 오류가 발생함.\n"
+    kept = ko_lint.lint(text, seed, "defect")["kept"]
+    assert [i["rx"] for i in kept] == ["defect/filler-noun"]
+    warned = ko_lint.lint(text, seed, "pr")["warnings"]
+    assert [i["rx"] for i in warned if i.get("symptom") == "filler-noun"] == ["filler-noun"]
