@@ -1,0 +1,1 @@
+{"doctype": "commit", "description": "접두어, 이슈 번호, 트레일러가 바뀜", "bad_must_fail": ["commit-prefix", "commit-trailer", "fact-mismatch"]}

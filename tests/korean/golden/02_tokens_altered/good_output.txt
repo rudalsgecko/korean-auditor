@@ -1,0 +1,2 @@
+`retry_count`가 3을 넘으면 `JobRunner.abort()`를 호출합니다.
+이 설정은 config/ci.yaml에서 바꿀 수 있습니다.

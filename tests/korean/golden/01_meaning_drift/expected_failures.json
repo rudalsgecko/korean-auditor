@@ -1,0 +1,1 @@
+{"doctype": "pr", "description": "추정->확인, 않->못, 예정->완료로 뜻이 바뀜", "bad_must_fail": ["meaning-marker"]}

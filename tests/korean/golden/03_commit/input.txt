@@ -1,0 +1,6 @@
+fix(ci): 빌드 실패 시 테스트 단계 건너뛰기를 수행하도록 수정
+
+빌드가 실패해도 테스트가 진행되는 문제가 있었음.
+
+Fixes #482
+Co-authored-by: Dev One <dev1@example.com>
