@@ -1,0 +1,12 @@
+{
+  "name": "korean-auditor",
+  "description": "Audit and correct Korean text written by coding agents (translationese, archaic Sino-Korean words, LLM tics) following a team guideline tree, and report slop cases as GitHub issues so the tree can grow.",
+  "author": {
+    "name": "rudalsgecko",
+    "url": "https://github.com/rudalsgecko"
+  },
+  "homepage": "https://github.com/rudalsgecko/korean-auditor",
+  "repository": "https://github.com/rudalsgecko/korean-auditor",
+  "license": "MIT",
+  "keywords": ["korean", "writing", "editing", "translationese", "guidelines"]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "korean-auditor",
+  "owner": {
+    "name": "rudalsgecko",
+    "url": "https://github.com/rudalsgecko"
+  },
+  "description": "Korean audit agent and its team guideline tree. No version field on purpose: every commit is a new version, so auto-update brings guideline changes to everyone.",
+  "plugins": [
+    {
+      "name": "korean-auditor",
+      "source": "./",
+      "description": "Korean audit agent driven by a team guideline tree, with slop reports to GitHub issues."
+    }
+  ]
+}

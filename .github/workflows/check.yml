@@ -1,0 +1,23 @@
+name: check
+
+# Every copy of the agent compiles guidelines/ when it runs, so a tree that does not compile
+# would break everyone after the next plugin update. This keeps it from being merged.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Guideline tree compiles
+        run: python -I korean/scripts/tree.py --check
+      - name: Tests
+        run: |
+          python -m pip install --quiet pytest
+          python -m pytest -q tests/korean

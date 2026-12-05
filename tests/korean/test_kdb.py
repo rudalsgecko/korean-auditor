@@ -1,7 +1,8 @@
-"""kdb.py: branch resolution, inheritance, locked guards, and fetch with cache and seed fallback."""
-import copy
+"""kdb.py: branch resolution, inheritance, locked guards, loading the tree, and slop reports."""
 import json
-import time
+import os
+
+import pytest
 
 import kdb
 from conftest import write_config
@@ -91,68 +92,105 @@ def test_detect_and_long_sentence(seed):
     assert not kdb.has_symptom(seed, "noun-chain", "신규 캐시 도입에 따른 DB 부하 경감")  # no detector: people judge
 
 
-# ----------------------------------------------------------------- fetch, cache, seed
+# ----------------------------------------------------------------- loading the tree
 
-def test_fetch_from_remote_then_ttl_skips(home, remote):
-    path, publish = remote
-    write_config(home, guidelines=str(path))
-    g, info = kdb.load_guidelines(do_fetch=True)
-    assert info["source"] == "remote" and info["fetch"] == "fetched" and len(info["commit"]) == 40
-    newer = copy.deepcopy(g)
-    newer["nodes"]["pr"]["rx"]["recap"] = {"action": "그대로", "method": "m", "as_is": "", "to_be": "", "evidence": ""}
-    publish(newer)
-    g2, info2 = kdb.load_guidelines(do_fetch=True)  # fetched a moment ago: skipped
-    assert info2["fetch"] == "fresh" and "recap" not in g2["nodes"]["pr"]["rx"]
-    g3, info3 = kdb.load_guidelines(do_fetch=True, force=True)
-    assert info3["fetch"] == "fetched" and g3["nodes"]["pr"]["rx"]["recap"]["action"] == "그대로"
-
-
-def test_unreachable_remote_falls_back_to_cache(home, remote, tmp_path):
-    path, _ = remote
-    write_config(home, guidelines=str(path))
-    kdb.load_guidelines(do_fetch=True)
-    write_config(home, guidelines=str(tmp_path / "gone"))
-    g, info = kdb.load_guidelines(do_fetch=True)
-    assert info["source"] == "cache" and info["fetch"].startswith("failed")
+def test_bundled_tree_is_used_by_default(home):
+    g, info = kdb.load_guidelines()
+    assert info["source"] == "plugin" and len(info["version"]) == 7
     assert kdb.valid_guidelines(g)
+    assert kdb.load_guidelines()[1]["version"] == info["version"]  # same files, same version
 
 
-def test_no_cache_falls_back_to_seed(home, tmp_path):
-    write_config(home, guidelines=str(tmp_path / "gone"))
-    g, info = kdb.load_guidelines(do_fetch=True)
-    assert info["source"] == "seed" and info["fetch"].startswith("failed")
-    assert kdb.valid_guidelines(g)
+def test_local_tree_from_config_and_its_prescriptions_apply(home, tree_dir):
+    (tree_dir / "nodes" / "pr" / "recap.md").write_text(
+        "# 요약 반복\n\n- 처방: 그대로\n- 방법: PR 설명 끝의 요약은 둔다\n", encoding="utf-8")
+    write_config(home, guidelines_dir=str(tree_dir))
+    g, info = kdb.load_guidelines()
+    assert info["source"] == "local" and info["dir"] == str(tree_dir)
+    assert kdb.effective(g, "pr/change")["recap"]["id"] == "pr/recap"
+    assert kdb.effective(g, "design")["recap"]["id"] == "recap"
 
 
-def test_no_remote_configured_uses_seed(home):
-    g, info = kdb.load_guidelines(do_fetch=True)
-    assert info["source"] == "seed" and info["fetch"] == "no-remote"
+def test_broken_tree_stops_with_the_problems(home, tree_dir):
+    (tree_dir / "nodes" / "pr" / "recap.md").write_text("# 요약 반복\n\n- 처방: 아마도\n", encoding="utf-8")
+    write_config(home, guidelines_dir=str(tree_dir))
+    with pytest.raises(SystemExit) as e:
+        kdb.load_guidelines()
+    assert "does not compile" in str(e.value) and "nodes/pr/recap.md" in str(e.value)
 
 
-def test_failed_fetch_is_not_retried_at_once(home, tmp_path):
-    write_config(home, guidelines=str(tmp_path / "gone"))
-    kdb.load_guidelines(do_fetch=True)
-    started = time.time()
-    _, info = kdb.load_guidelines(do_fetch=True)
-    assert info["fetch"].startswith("failed") and time.time() - started < 1.0
+# ----------------------------------------------------------------- asking to report
+
+def test_ask_says_yes_once_per_interval(home):
+    assert kdb.should_ask({}, now=1000.0)
+    assert not kdb.should_ask({}, now=1000.0 + 3600)
+    assert kdb.should_ask({}, now=1000.0 + 25 * 3600)
+    assert kdb.should_ask({"ask_every_hours": 0}, now=1.0) and kdb.should_ask({"ask_every_hours": 0}, now=1.0)
+    assert not kdb.should_ask({"ask_every_hours": -1})
 
 
-def test_broken_remote_file_keeps_cache(home, remote):
-    path, publish = remote
-    write_config(home, guidelines=str(path))
-    kdb.load_guidelines(do_fetch=True)
-    publish({"schema": 999})
-    g, info = kdb.load_guidelines(do_fetch=True, force=True)
-    assert info["source"] == "cache" and "schema" in info["fetch"]
-    assert kdb.valid_guidelines(g)
+# ----------------------------------------------------------------- slop reports
+
+CASE = {"doctype": "PR 설명", "heading": "변경 사항", "symptom": "purpose-frame", "action": "고침",
+        "original": "신규 캐시 도입을 통해 DB 부하를 경감하기 위한 것입니다.",
+        "corrected": "신규 캐시를 도입해 DB 부하를 줄이기 위한 것입니다.",
+        "final": "신규 캐시를 도입해 DB 부하를 줄였습니다.", "choice": "직접 수정", "reason": "결과를 쓴다"}
+
+
+def test_issue_body_has_the_form_headings_and_what_the_checker_saw(seed):
+    title, body, problems = kdb.build_issue(CASE, seed, {"source": "plugin", "version": "abc1234"})
+    assert not problems
+    assert title.startswith("[slop] pr/purpose-frame: 신규 캐시")
+    for heading in ("### 문서 유형", "### 단락 제목", "### 증상", "### 원문", "### 에이전트 교정",
+                    "### 원하는 문구", "### 선택", "### 이유", "### 제안", "### 환경"):
+        assert heading in body
+    assert "- 가지: pr/change" in body and "purpose-frame [고침]" in body and "through [고침]" in body
+    assert "- 지침: 플러그인 abc1234" in body and body.startswith(kdb.ISSUE_MARK)
+
+
+def test_issue_form_uses_the_same_headings():
+    form = os.path.join(os.path.dirname(os.path.dirname(kdb.SCRIPT_DIR)), ".github", "ISSUE_TEMPLATE", "slop.yml")
+    text = open(form, encoding="utf-8").read()
+    for label in ("문서 유형", "단락 제목", "증상", "원문", "에이전트 교정", "원하는 문구", "선택", "이유", "제안"):
+        assert "label: %s\n" % label in text
+
+
+def test_issue_hides_addresses_and_refuses_secrets(seed):
+    case = dict(CASE, original="설정은 C:/Users/someone/app.md 참고, 문의는 dev@example.com")
+    _, body, problems = kdb.build_issue(case, seed, {"source": "plugin", "version": "x"})
+    assert not problems and "someone" not in body and "dev@example.com" not in body
+    assert "<USER>" in body and "<EMAIL>" in body
+    _, _, problems = kdb.build_issue(dict(CASE, original="token = ghp_" + "a1" * 15), seed, {})
+    assert any("secret" in p for p in problems)
+    _, _, problems = kdb.build_issue({"doctype": "pr", "original": ""}, seed, {})
+    assert any("original" in p for p in problems) and any("final" in p for p in problems)
+
+
+def test_issue_without_gh_is_kept_in_the_outbox(home, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(kdb, "run", lambda *a, **k: (127, b"", b"not found"))
+    case = tmp_path / "case.json"
+    case.write_text(json.dumps(CASE, ensure_ascii=False), encoding="utf-8")
+    with pytest.raises(SystemExit) as e:
+        kdb.main(["issue", str(case)])
+    assert e.value.code == 1
+    assert "gh (GitHub CLI) is not installed" in capsys.readouterr().out
+    files = os.listdir(os.path.join(str(home), "outbox"))
+    assert len(files) == 1 and files[0].startswith("slop-")
+
+
+def test_issue_dry_run_prints_without_calling_gh(home, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(kdb, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("gh called")))
+    case = tmp_path / "case.json"
+    case.write_text(json.dumps(CASE, ensure_ascii=False), encoding="utf-8")
+    kdb.main(["issue", str(case), "--dry-run"])
+    out = capsys.readouterr().out
+    assert "저장소: rudalsgecko/korean-auditor" in out and "### 원하는 문구" in out
 
 
 # ----------------------------------------------------------------- show
 
-def test_show_lists_branch_differences_only_for_that_heading(home, remote, tree, capsys):
-    path, publish = remote
-    publish(tree)
-    write_config(home, guidelines=str(path))
+def test_show_lists_branch_differences_only_for_that_heading(home, tree, monkeypatch, capsys):
+    monkeypatch.setattr(kdb, "load_guidelines", lambda cfg=None: (tree, {"source": "plugin", "version": "t", "dir": ""}))
     kdb.main(["show", "--doctype", "pr", "--heading", "변경 사항", "--heading", "기타", "--json"])
     d = json.loads(capsys.readouterr().out)
     assert d["base"] == "pr"

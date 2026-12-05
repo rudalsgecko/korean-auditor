@@ -2,24 +2,27 @@
 # -*- coding: utf-8 -*-
 """kdb.py: client for the Korean guideline tree (standard library only).
 
-The guidelines live in a git repository as a tree of prescription files. A server
-compiles them into one file, guidelines.json, on the `dist` branch. This script
-fetches that file, works out which branch of the tree a piece of text belongs to,
-and prints the prescriptions that apply there.
+The guidelines are a tree of prescription files in guidelines/, shipped in the same plugin as
+this script, so the agent, the scripts and the guidelines always come in one version. tree.py
+compiles the tree; this script works out which branch of the tree a piece of text belongs to,
+prints the prescriptions that apply there, and files slop reports as GitHub issues so the team
+can review them and grow the tree.
 
-    kdb.py show --doctype pr [--heading "변경 사항" ...] [--json] [--refresh]
+    kdb.py show --doctype pr [--heading "변경 사항" ...] [--json]
     kdb.py resolve --doctype pr [--heading ...]
     kdb.py status
-    kdb.py fetch
-    kdb.py submit-feedback FILE|-      (JSON: doctype, heading, original, corrected, final, choice, reason)
+    kdb.py ask                          yes at most once a day: offer the user to report a case
+    kdb.py issue FILE|- [--dry-run]    (JSON: doctype, heading, original, corrected, final,
+                                         choice, reason, symptom, action, method)
 
-Fetching: `git fetch` with a 15 second limit (config.json: fetch_timeout), skipped when
-the last fetch is younger than 10 minutes. If it fails the cached copy is used, and with
-no cache the seed file shipped next to this script.
+Settings, all optional, in ~/.humanizer-ko/config.json:
+    personal_rules   path of the user's learned-rules.md; its rules come before the tree
+    guidelines_dir   a guideline tree to use instead of the bundled one (while editing the tree)
+    issue_repo       owner/name of the repository that receives slop reports
+    ask_every_hours  how often `ask` says yes (default 24; 0 = every time, -1 = never)
 
-The branch functions here (resolve_doctype, resolve_branch, effective, detect) are
-also imported by the server, so a problem is labelled with the same branch the
-agent would pick for it.
+The branch functions here (resolve_doctype, resolve_branch, effective, detect) decide which
+prescriptions apply; tree.py uses detect to check every prescription's AS-IS and TO-BE.
 """
 import argparse
 import datetime
@@ -28,18 +31,19 @@ import os
 import re
 import subprocess
 import sys
-import time
-import urllib.error
-import urllib.request
 
-VERSION = "0.1.0"
-SCHEMA = 1
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-# Seconds. A fetch from a private repository takes 4-5 s on Windows, most of it the credential
-# manager starting up, so a 5 s limit would fall back to the cache most of the time.
-FETCH_TIMEOUT = 15
-FETCH_TTL = 600  # seconds
-FAIL_TTL = 60  # after a failed fetch, do not try again for this long
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+
+import tree  # noqa: E402
+
+VERSION = "0.2.0"
+SCHEMA = 1
+ISSUE_REPO = "rudalsgecko/korean-auditor"
+ISSUE_LABEL = "slop"
+ISSUE_MARK = "<!-- korean-auditor slop report v1 -->"
+FIELD_MAX = 1500  # characters per text field in an issue
 HEADING_SEP = " > "
 HANGUL = re.compile(r"[가-힣]")
 
@@ -50,28 +54,12 @@ def home():
     return os.environ.get("HUMANIZER_KO_HOME") or os.path.join(os.path.expanduser("~"), ".humanizer-ko")
 
 
-def cache_dir():
-    return os.path.join(home(), "cache")
-
-
-def seed_path():
-    return os.path.join(os.path.dirname(SCRIPT_DIR), "seed-guidelines.json")
-
-
 def read_json(path, default=None):
     try:
         with open(path, encoding="utf-8-sig") as f:
             return json.load(f)
     except (OSError, ValueError):
         return default
-
-
-def write_json(path, data):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, path)
 
 
 def load_config():
@@ -117,98 +105,36 @@ def kill_tree(p):
             p.kill()
 
 
-def git_env():
-    env = dict(os.environ)
-    env.update({"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "LC_ALL": "C"})
-    return env
+# ----------------------------------------------------------------- guidelines
 
+SOURCE_NAMES = {"plugin": "플러그인", "local": "로컬"}
 
-# ----------------------------------------------------------------- guidelines: fetch, load
 
 def valid_guidelines(g):
     return (isinstance(g, dict) and g.get("schema") == SCHEMA and isinstance(g.get("nodes"), dict)
             and "" in g["nodes"] and isinstance(g.get("symptoms"), dict) and isinstance(g.get("words"), list))
 
 
-def fetch(cfg=None, force=False):
-    """Bring cache/guidelines.json up to date. Returns 'fetched', 'fresh', 'no-remote' or 'failed: why'."""
+def guidelines_dir(cfg):
+    p = os.environ.get("KOREAN_AUDITOR_GUIDELINES") or cfg.get("guidelines_dir") or ""
+    return os.path.expanduser(p) if p else tree.default_dir()
+
+
+def load_guidelines(cfg=None):
+    """Compile the guideline tree. Returns (guidelines, info); info has source ('plugin' for the
+    bundled tree, 'local' for guidelines_dir), version (a hash of the tree) and dir."""
     cfg = load_config() if cfg is None else cfg
-    url = cfg.get("guidelines")
-    if not url:
-        return "no-remote"
-    cdir = cache_dir()
-    meta_path = os.path.join(cdir, "meta.json")
-    meta = read_json(meta_path, {}) or {}
-    now = time.time()
-    if not force:
-        if meta.get("url") == url and now - meta.get("fetched_at", 0) < cfg.get("fetch_ttl", FETCH_TTL) and os.path.exists(
-                os.path.join(cdir, "guidelines.json")):
-            return "fresh"
-        if meta.get("failed_url") == url and now - meta.get("failed_at", 0) < FAIL_TTL:
-            return "failed: " + meta.get("error", "recent failure")
-    repo = os.path.join(cdir, "repo")
-    branch = cfg.get("branch", "dist")
-    timeout = cfg.get("fetch_timeout", FETCH_TIMEOUT)
-    env = git_env()
-
-    def fail(why):
-        meta.update({"failed_url": url, "failed_at": now, "error": why})  # 'url' stays: where the cache came from
-        write_json(meta_path, meta)
-        return "failed: " + why
-
-    if not os.path.isdir(os.path.join(repo, "objects")):
-        os.makedirs(repo, exist_ok=True)
-        rc, _, err = run(["git", "init", "--quiet", "--bare", repo], 10, env=env)
-        if rc != 0:
-            return fail("git init: " + _short(err))
-    rc, _, err = run(["git", "-C", repo, "fetch", "--quiet", "--no-tags", "--depth", "1", url,
-                      "+refs/heads/%s:refs/kdb/%s" % (branch, branch)], timeout, env=env)
-    if rc is None:
-        return fail("git fetch: no answer in %ss" % timeout)
-    if rc != 0:
-        return fail("git fetch: " + _short(err))
-    rc, out, err = run(["git", "-C", repo, "show", "refs/kdb/%s:guidelines.json" % branch], 10, env=env)
-    if rc != 0:
-        return fail("no guidelines.json on %s: %s" % (branch, _short(err)))
-    try:
-        g = json.loads(out.decode("utf-8-sig"))
-    except ValueError as e:
-        return fail("guidelines.json is not JSON: %s" % e)
-    if not valid_guidelines(g):
-        return fail("guidelines.json has an unknown schema (update the scripts)")
-    rc, out, _ = run(["git", "-C", repo, "rev-parse", "refs/kdb/%s" % branch], 10, env=env)
-    write_json(os.path.join(cdir, "guidelines.json"), g)
-    write_json(meta_path, {"url": url, "branch": branch, "fetched_at": now,
-                           "commit": out.decode("ascii", "replace").strip() if rc == 0 else ""})
-    return "fetched"
+    root = guidelines_dir(cfg)
+    g, errs = tree.load_dir(root)
+    if errs:
+        sys.exit("kdb: the guideline tree at %s does not compile:\n  %s" % (root, "\n  ".join(errs[:10])))
+    same = os.path.normcase(os.path.abspath(root)) == os.path.normcase(os.path.abspath(tree.default_dir()))
+    return g, {"source": "plugin" if same else "local", "version": g.get("source_commit", ""), "dir": root}
 
 
-def _short(b):
-    text = (b or b"").decode("utf-8", "replace").strip().splitlines()
-    return text[-1][:200] if text else "unknown error"
-
-
-def load_guidelines(cfg=None, do_fetch=False, force=False):
-    """Return (guidelines, info). info: source 'remote' (fetched within the TTL), 'cache' or 'seed'."""
-    cfg = load_config() if cfg is None else cfg
-    result = fetch(cfg, force) if do_fetch else "skipped"
-    cdir = cache_dir()
-    g = read_json(os.path.join(cdir, "guidelines.json"))
-    meta = read_json(os.path.join(cdir, "meta.json"), {}) or {}
-    if valid_guidelines(g):
-        if result in ("fetched", "fresh"):
-            source = "remote"
-        elif result == "skipped" and time.time() - meta.get("fetched_at", 0) < cfg.get("fetch_ttl", FETCH_TTL):
-            source = "remote"
-        else:
-            source = "cache"
-        return g, {"source": source, "fetch": result, "commit": meta.get("commit", ""),
-                   "fetched_at": meta.get("fetched_at", 0), "main_commit": g.get("source_commit", "")}
-    g = read_json(seed_path())
-    if not valid_guidelines(g):
-        sys.exit("kdb: no usable guidelines (cache is empty and %s is missing or broken)" % seed_path())
-    return g, {"source": "seed", "fetch": result, "commit": "", "fetched_at": 0,
-               "main_commit": g.get("source_commit", "")}
+def label(info):
+    """'플러그인 f58e988': where the guidelines came from and their version, for output headers."""
+    return ("%s %s" % (SOURCE_NAMES.get(info.get("source"), info.get("source", "")), info.get("version", ""))).strip()
 
 
 # ----------------------------------------------------------------- branch resolution
@@ -429,13 +355,6 @@ def load_personal(path):
 
 # ----------------------------------------------------------------- show
 
-def _stamp(ts):
-    return datetime.datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M") if ts else "-"
-
-
-SOURCE_NAMES = {"remote": "원격", "cache": "캐시", "seed": "시드"}
-
-
 def _rx_line(g, item):
     name = g["symptoms"].get(item["id"].rsplit("/", 1)[-1], {}).get("name", "")
     line = "- %s [%s] %s: %s" % (item["id"], item.get("action", "?"), name, item.get("method", ""))
@@ -480,14 +399,7 @@ def build_show(g, info, doctype, headings, cfg):
 def print_show(d, g):
     gi = d["guidelines"]
     out = []
-    head = "[지침] %s" % SOURCE_NAMES.get(gi["source"], gi["source"])
-    if gi.get("commit"):
-        head += " %s (%s 받음)" % (gi["commit"][:7], _stamp(gi["fetched_at"]))
-    head += " | 금지어 %d, 증상 %d, 처방 %d" % (gi["words"], gi["symptoms"], gi["prescriptions"])
-    if gi["fetch"].startswith("failed"):
-        head += "\n[알림] 지침 저장소에서 받지 못해 %s를 씁니다 (%s)" % (
-            "캐시" if gi["source"] == "cache" else "시드", gi["fetch"][8:])
-    out.append(head)
+    out.append("[지침] %s | 금지어 %d, 증상 %d, 처방 %d" % (label(gi), gi["words"], gi["symptoms"], gi["prescriptions"]))
     if d["doctype"]:
         out.append("[문서 유형] %s (%s)" % (d["doctype"], " > ".join(d["base_names"])))
     else:
@@ -523,7 +435,7 @@ def print_show(d, g):
 
 def cmd_show(a):
     cfg = load_config()
-    g, info = load_guidelines(cfg, do_fetch=True, force=a.refresh)
+    g, info = load_guidelines(cfg)
     d = build_show(g, info, a.doctype, a.heading or [], cfg)
     if a.json:
         print(json.dumps(d, ensure_ascii=False, indent=1))
@@ -532,78 +444,223 @@ def cmd_show(a):
 
 
 def cmd_resolve(a):
-    g, _ = load_guidelines(do_fetch=False)
+    g, _ = load_guidelines()
     for h in (a.heading or [""]):
         p = resolve_branch(g, a.doctype, h)
         print("%s\t%s" % (p or "(뿌리)", " > ".join(path_names(g, p))))
 
 
-def cmd_fetch(a):
-    result = fetch(force=True)
-    print(result)
-    sys.exit(0 if result in ("fetched", "fresh") else 1)
+ASK_EVERY_HOURS = 24
+
+
+def should_ask(cfg, now=None):
+    """True at most once per ask_every_hours (config.json; 0 = every time, a negative number =
+    never): whether the agent may end its answer by asking the user to report a slop case.
+    A True answer is recorded, so the next one waits for the interval again."""
+    every = cfg.get("ask_every_hours", ASK_EVERY_HOURS)
+    if not isinstance(every, (int, float)) or every < 0:
+        return False
+    import time
+    now = time.time() if now is None else now
+    path = os.path.join(home(), "state.json")
+    state = read_json(path, {}) or {}
+    last = state.get("asked_at")
+    if every and isinstance(last, (int, float)) and now - last < every * 3600:
+        return False
+    state["asked_at"] = now
+    os.makedirs(home(), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(state, f)
+    return True
+
+
+def cmd_ask(a):
+    print("yes" if should_ask(load_config()) else "no")
 
 
 def cmd_status(a):
     cfg = load_config()
-    g, info = load_guidelines(cfg, do_fetch=False)
-    token = cfg.get("token", "")
-    print("humanizer-ko %s" % VERSION)
-    print("폴더: %s" % home())
-    print("지침 저장소: %s (브랜치 %s)" % (cfg.get("guidelines") or "설정 없음", cfg.get("branch", "dist")))
-    print("지침: %s, 커밋 %s, 받은 시각 %s" % (SOURCE_NAMES[info["source"]], info["commit"][:7] or "-",
-                                         _stamp(info["fetched_at"])))
-    meta = read_json(os.path.join(cache_dir(), "meta.json"), {}) or {}
-    if meta.get("error") and meta.get("failed_at", 0) > meta.get("fetched_at", 0):
-        print("마지막 받기 실패: %s (%s)" % (meta["error"], _stamp(meta["failed_at"])))
+    g, info = load_guidelines(cfg)
+    print("korean-auditor kdb.py %s" % VERSION)
+    print("지침: %s (%s)" % (label(info), info["dir"]))
     print("금지어 %d, 증상 %d, 가지 %d, 처방 %d" % (
         len(g["words"]), len(g["symptoms"]), len(g["nodes"]),
         sum(len(n.get("rx") or {}) for n in g["nodes"].values())))
-    print("서버: %s, 토큰: %s" % (cfg.get("server") or "설정 없음", (token[:4] + "..." if token else "없음")))
-    hv = cfg.get("harvest") or {}
-    state = read_json(os.path.join(home(), "harvest-state.json"), {}) or {}
-    print("수집: %s%s, 마지막 실행 %s, 지금까지 보낸 발췌 %d개" % (
-        "켜짐" if hv.get("enabled") else "꺼짐", " (보내지 않고 기록만)" if hv.get("dry_run") else "",
-        state.get("last_run", "-"), state.get("sent_total", 0)))
+    print("설정 폴더: %s" % home())
+    print("이슈 저장소: %s" % issue_repo(cfg))
     pr = personal_rules_path(cfg)
-    if pr:
-        print("개인 규칙: %s%s" % (pr, "" if os.path.exists(pr) else " (파일 없음)"))
+    print("개인 규칙: %s" % ((pr + ("" if os.path.exists(pr) else " (파일 없음)")) if pr else "설정 없음"))
 
 
-# ----------------------------------------------------------------- server calls
+# ----------------------------------------------------------------- slop reports (GitHub issues)
 
-def post_json(cfg, route, payload, timeout=15):
-    """POST to the collection server with the personal token. Returns (ok, answer or error text)."""
-    server, token = cfg.get("server"), cfg.get("token")
-    if not server or not token:
-        return False, "no server or token in config.json"
-    req = urllib.request.Request(server.rstrip("/") + route, data=json.dumps(payload).encode("utf-8"),
-                                 headers={"Content-Type": "application/json; charset=utf-8",
-                                          "Authorization": "Bearer " + token}, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return True, json.loads(r.read().decode("utf-8") or "{}")
-    except urllib.error.HTTPError as e:
-        return False, "HTTP %s: %s" % (e.code, e.read().decode("utf-8", "replace")[:300])
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        return False, str(e)
+# A report goes to a shared repository, so anything that looks like a secret stops it, and
+# addresses, paths and the user's own names are replaced by placeholders.
+SECRET_PATTERNS = [
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"),
+    re.compile(r"\bglpat-[A-Za-z0-9_-]{16,}"),
+    re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}"),
+    re.compile(r"(?i)\b(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|비밀번호|암호|패스워드)\b\s*[:=]\s*[\"']?[^\s\"',;]{4,}"),
+    re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]{16,}"),
+    re.compile(r"://[^/\s:@]+:[^/\s:@]+@"),  # credentials inside a URL
+]
+# Opaque strings: a key or hash more often than a word. A run of 24+ letters and digits with at
+# least three of each (hex digests, API keys), or 40+ base64 characters mixing cases and digits.
+OPAQUE = re.compile(r"(?<![A-Za-z0-9])(?=(?:[A-Za-z]*[0-9]){3})(?=(?:[0-9]*[A-Za-z]){3})[A-Za-z0-9]{24,}(?![A-Za-z0-9])"
+                    r"|(?<![A-Za-z0-9+/])(?=[A-Za-z0-9+/]*[0-9])(?=[A-Za-z0-9+/]*[a-z])(?=[A-Za-z0-9+/]*[A-Z])"
+                    r"[A-Za-z0-9+/]{40,}={0,2}")
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
+URL = re.compile(r"\bhttps?://[^\s)>\]\"'`]+")
+USER_PATH = re.compile(r"(?i)\b([A-Z]:[\\/]+Users[\\/]+|/home/|/Users/)([^\\/\s\"'`<>|:*?]+(?: [^\\/\s\"'`<>|:*?]+)?)(?=[\\/])")
+TEXT_FIELDS = ("original", "corrected", "final", "reason", "method")
 
 
-def cmd_submit_feedback(a):
+def scrub(text, names=()):
+    """Replace addresses, paths and names by placeholders. Returns (text, risky): risky means a
+    secret was found, and the report must not be sent."""
+    risky = any(p.search(text) for p in SECRET_PATTERNS) or bool(OPAQUE.search(URL.sub("", text)))
+    text = URL.sub("<URL>", text)
+    text = EMAIL.sub("<EMAIL>", text)
+    text = IPV4.sub("<IP>", text)
+    text = USER_PATH.sub(lambda m: m.group(1) + "<USER>", text)
+    for name in names:
+        if name and len(name) >= 3:
+            text = re.sub(re.escape(name), "<USER>", text, flags=re.I)
+    return text, risky
+
+
+def own_names():
+    names = set()
+    for key in ("USERNAME", "USER", "LOGNAME"):
+        if os.environ.get(key):
+            names.add(os.environ[key])
+    names.add(os.path.basename(os.path.expanduser("~")))
+    return sorted(n for n in names if n)
+
+
+def issue_repo(cfg):
+    return os.environ.get("KOREAN_AUDITOR_ISSUE_REPO") or cfg.get("issue_repo") or ISSUE_REPO
+
+
+def detected(g, doctype, heading, text):
+    """['pr/change/purpose-frame [고침]', ...]: the symptoms the checker sees in `text`, with the
+    prescription that governs each in the branch the text belongs to."""
+    branch = resolve_branch(g, doctype, heading)
+    rx = effective(g, branch)
+    out = []
+    for sym in sorted(g["symptoms"]):
+        if has_symptom(g, sym, text):
+            item = rx.get(sym)
+            out.append("%s [%s]" % (item["id"], item["action"]) if item else "%s [처방 없음]" % sym)
+    return branch, out
+
+
+def _block(text):
+    text = (text or "").strip()
+    if not text:
+        return "_없음_"
+    if len(text) > FIELD_MAX:
+        text = text[:FIELD_MAX] + " …(줄임)"
+    fence = "````" if "```" in text else "```"
+    return "%stext\n%s\n%s" % (fence, text, fence)
+
+
+def build_issue(case, g, info):
+    """(title, body, problems) of a slop report. The body uses the same '### ' headings as the
+    issue form in .github/ISSUE_TEMPLATE/slop.yml, so reports from people and from the agent
+    read the same way."""
+    problems = []
+    case = dict(case)
+    if not str(case.get("original", "")).strip():
+        problems.append("'original' is required")
+    if not (str(case.get("final", "")).strip() or str(case.get("reason", "")).strip()):
+        problems.append("give 'final' (the wording wanted) or 'reason'")
+    names = own_names()
+    for key in TEXT_FIELDS:
+        if case.get(key):
+            case[key], risky = scrub(str(case[key]), names)
+            if risky:
+                problems.append("'%s' looks like it holds a secret; remove it before reporting" % key)
+    doctype = resolve_doctype(g, case.get("doctype", "")) or str(case.get("doctype", "")) or "doc"
+    heading = str(case.get("heading", "")).strip()
+    branch, seen = detected(g, doctype, heading, case.get("original", ""))
+    symptom = str(case.get("symptom", "")).strip()
+    first_line = re.sub(r"\s+", " ", str(case.get("original", "")).strip())[:40]
+    title = "[slop] %s%s: %s" % (doctype, "/" + symptom if symptom else "", first_line)
+    proposal = []
+    if case.get("action"):
+        proposal.append("- 처방: %s" % case["action"])
+    if case.get("method"):
+        proposal.append("- 방법: %s" % case["method"])
+    body = "\n".join([
+        ISSUE_MARK,
+        "### 문서 유형", "", doctype, "",
+        "### 단락 제목", "", heading or "_없음_", "",
+        "### 증상", "", symptom or "_모름_", "",
+        "### 원문", "", _block(case.get("original")), "",
+        "### 에이전트 교정", "", _block(case.get("corrected")), "",
+        "### 원하는 문구", "", _block(case.get("final")), "",
+        "### 선택", "", str(case.get("choice") or "직접 수정"), "",
+        "### 이유", "", str(case.get("reason") or "").strip() or "_없음_", "",
+        "### 제안", "", "\n".join(proposal) or "_없음_", "",
+        "### 환경", "",
+        "- 지침: %s" % label(info),
+        "- 가지: %s" % (branch or "뿌리"),
+        "- 점검기가 원문에서 찾은 증상: %s" % (", ".join(seen) or "없음"),
+        "- 보낸 곳: kdb.py %s" % VERSION,
+        "",
+    ])
+    return title, body, problems
+
+
+def create_issue(repo, title, body):
+    """File the issue with the GitHub CLI and the user's own login. Returns (ok, url or error)."""
+    base = ["gh", "issue", "create", "--repo", repo, "--title", title, "--body-file", "-"]
+    rc, out, err = run(base + ["--label", ISSUE_LABEL], 60, stdin=body.encode("utf-8"))
+    if rc not in (0, None) and b"label" in (err or b"").lower():  # the label does not exist yet
+        rc, out, err = run(base, 60, stdin=body.encode("utf-8"))
+    if rc == 0:
+        return True, out.decode("utf-8", "replace").strip()
+    if rc == 127:
+        return False, "gh (GitHub CLI) is not installed"
+    if rc is None:
+        return False, "gh did not answer in 60 s"
+    return False, (err or out).decode("utf-8", "replace").strip()[-300:]
+
+
+def cmd_issue(a):
     raw = sys.stdin.buffer.read().decode("utf-8-sig") if a.file == "-" else open(a.file, encoding="utf-8-sig").read()
-    case = json.loads(raw)
-    for key in ("original", "final"):
-        if not str(case.get(key, "")).strip():
-            sys.exit("submit-feedback: '%s' is required" % key)
+    try:
+        case = json.loads(raw)
+    except ValueError as e:
+        sys.exit("issue: the case is not JSON (%s)" % e)
     cfg = load_config()
-    ok, ans = post_json(cfg, "/api/v1/feedback", case)
+    g, info = load_guidelines(cfg)
+    title, body, problems = build_issue(case, g, info)
+    if problems:
+        sys.exit("issue: " + "; ".join(problems))
+    repo = issue_repo(cfg)
+    if a.dry_run:
+        print("저장소: %s\n제목: %s\n\n%s" % (repo, title, body))
+        return
+    ok, ans = create_issue(repo, title, body)
     if ok:
-        print("서버에 보냈습니다: %s" % json.dumps(ans, ensure_ascii=False))
+        print("이슈를 올렸습니다: %s" % ans)
         return
     outbox = os.path.join(home(), "outbox")
-    path = os.path.join(outbox, "feedback-%d.json" % int(time.time() * 1000))
-    write_json(path, case)
-    print("서버에 보내지 못해 %s에 두었습니다 (%s). 다음 자정 작업이 다시 보냅니다." % (path, ans))
+    os.makedirs(outbox, exist_ok=True)
+    path = os.path.join(outbox, "slop-%s.md" % datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("<!-- repo: %s -->\n# %s\n\n%s" % (repo, title, body))
+    print("이슈를 올리지 못했습니다 (%s). 내용은 %s에 두었습니다. "
+          "gh auth login 뒤에 다시 보내거나 https://github.com/%s/issues/new 에 붙여 넣으세요." % (ans, path, repo))
+    sys.exit(1)
 
 
 def main(argv=None):
@@ -614,23 +671,23 @@ def main(argv=None):
             pass
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("show", help="fetch the guidelines and print the prescriptions for a document type")
+    p = sub.add_parser("show", help="print the prescriptions for a document type")
     p.add_argument("--doctype", default="", help="slug or name: pr, commit, design, review, defect, test, weekly, ...")
     p.add_argument("--heading", action="append", help="a section heading of the text; repeat for each section")
     p.add_argument("--json", action="store_true")
-    p.add_argument("--refresh", action="store_true", help="fetch even if the last fetch is recent")
     p.set_defaults(fn=cmd_show)
     p = sub.add_parser("resolve", help="print the branch for a document type and heading")
     p.add_argument("--doctype", default="")
     p.add_argument("--heading", action="append")
     p.set_defaults(fn=cmd_resolve)
-    p = sub.add_parser("fetch", help="fetch the guidelines now")
-    p.set_defaults(fn=cmd_fetch)
-    p = sub.add_parser("status", help="show configuration and cache state")
+    p = sub.add_parser("status", help="show the guidelines in use and the settings")
     p.set_defaults(fn=cmd_status)
-    p = sub.add_parser("submit-feedback", help="send a feedback case (JSON file or - for stdin) to the server")
+    p = sub.add_parser("ask", help="print yes at most once a day: whether to offer the user to report a slop case")
+    p.set_defaults(fn=cmd_ask)
+    p = sub.add_parser("issue", help="file a slop report (JSON file or - for stdin) as a GitHub issue")
     p.add_argument("file")
-    p.set_defaults(fn=cmd_submit_feedback)
+    p.add_argument("--dry-run", action="store_true", help="print the issue instead of filing it")
+    p.set_defaults(fn=cmd_issue)
     a = ap.parse_args(argv)
     a.fn(a)
 

@@ -6,7 +6,7 @@
     ko_lint.py - --pair [--doctype pr]     original, a line '<<<AFTER>>>', then the corrected text
     ko_lint.py AFTER --before ORIGINAL     the same check on two files, for long texts
 
-The banned words and the symptom regexes come from the guidelines (cache, or the seed file),
+The banned words and the symptom regexes come from the guideline tree in guidelines/,
 not from this script. Each finding names the prescription that governs it at the place where
 it was found, e.g. `pr/change/purpose-frame`:
 
@@ -89,7 +89,7 @@ def marker_diff(before, after, strict_only=False):
 
 def pair_diff(before, after):
     """(fact problem or '', marker problem or '') between an original and its correction, over
-    the whole text. The server uses this on one-sentence edits."""
+    the whole text."""
     old, new = Counter(FACT.findall(before)), Counter(FACT.findall(after))
     missing, added = sorted((old - new).elements()), sorted((new - old).elements())
     fact = ""
@@ -430,13 +430,13 @@ def main(argv=None):
         if before is None:
             sys.exit("--pair: no line '%s' between the original and the corrected text" % PAIR_MARK)
     cfg = kdb.load_config()
-    g, info = kdb.load_guidelines(cfg, do_fetch=False)
+    g, info = kdb.load_guidelines(cfg)
     r = lint(source, g, a.doctype, before, a.heading, load_learned(cfg), a.top, "<stdin>" if a.file == "-" else a.file)
     r["guidelines"] = info
     if a.json:
         print(json.dumps(r, ensure_ascii=False, indent=1))
     else:
-        print("ko_lint: %s (지침: %s, 문서 유형: %s)" % (r["file"], kdb.SOURCE_NAMES[info["source"]], r["doctype"] or "모름"))
+        print("ko_lint: %s (지침: %s, 문서 유형: %s)" % (r["file"], kdb.label(info), r["doctype"] or "모름"))
         print("errors: %d, warnings: %d, kept: %d, stats: %s" % (len(r["errors"]), len(r["warnings"]), len(r["kept"]), r["stats"]))
         for sev, items in (("error", r["errors"]), ("warn", r["warnings"]), ("keep", r["kept"])):
             for i in items:

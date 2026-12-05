@@ -102,7 +102,7 @@ def highlight(text, matches):
 
 def build(before, after, blocks=None, doctype="doc", title="", source=""):
     cfg = kdb.load_config()
-    g, info = kdb.load_guidelines(cfg, do_fetch=False)
+    g, info = kdb.load_guidelines(cfg)
     b_lines, b_where = lines_by_id(before)
     a_lines, _ = lines_by_id(after)
     meta = {b["id"]: b for b in (blocks or [])}
@@ -200,8 +200,7 @@ def build(before, after, blocks=None, doctype="doc", title="", source=""):
         for label in {h["label"] for h in hits} or {"판단"}:
             counts[label] += 1
     today = datetime.date.today().isoformat()
-    head = "지침: %s%s · 문서 유형: %s · %s" % (
-        kdb.SOURCE_NAMES[info["source"]], " " + info["commit"][:7] if info["commit"] else "", r["doctype"] or "모름", today)
+    head = "지침: %s · 문서 유형: %s · %s" % (kdb.label(info), r["doctype"] or "모름", today)
     out = ["<!doctype html><html lang='ko'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>",
            "<title>%s</title><style>%s</style></head><body><main>" % (html.escape(title or "점검 비교"), CSS),
            "<h1>%s</h1>" % html.escape(title or "점검 비교"),

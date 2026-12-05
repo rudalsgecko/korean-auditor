@@ -1,9 +1,9 @@
-"""Shared fixtures: the client scripts on sys.path, an isolated home folder, and a local git
-repository that plays the guideline remote."""
+"""Shared fixtures: the client scripts on sys.path, an isolated home folder, the bundled
+guideline tree compiled, and a copy of that tree to edit."""
 import copy
 import json
 import os
-import subprocess
+import shutil
 import sys
 
 import pytest
@@ -15,12 +15,22 @@ sys.path.insert(0, SCRIPTS)
 sys.path.insert(0, KOREAN)
 
 import kdb  # noqa: E402
+import tree as tree_mod  # noqa: E402
+
+GUIDELINES = os.path.join(ROOT, "guidelines")
+
+
+@pytest.fixture(scope="session")
+def _bundled():
+    g, errs = tree_mod.load_dir(GUIDELINES)
+    assert not errs, errs
+    return g
 
 
 @pytest.fixture
-def seed():
-    with open(os.path.join(KOREAN, "seed-guidelines.json"), encoding="utf-8") as f:
-        return json.load(f)
+def seed(_bundled):
+    """The guideline tree shipped in guidelines/, compiled."""
+    return copy.deepcopy(_bundled)
 
 
 @pytest.fixture
@@ -44,26 +54,12 @@ def home(tmp_path, monkeypatch):
     return h
 
 
-def git(cwd, *args):
-    subprocess.run(["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@example.com"] + list(args),
-                   check=True, capture_output=True)
-
-
 @pytest.fixture
-def remote(tmp_path, seed):
-    """A git repository with a dist branch holding guidelines.json. Returns (path, publish):
-    publish(guidelines) commits a new version."""
-    path = tmp_path / "remote"
-    path.mkdir()
-    git(path, "init", "--quiet", "-b", "dist")
-
-    def publish(g):
-        (path / "guidelines.json").write_text(json.dumps(g, ensure_ascii=False), encoding="utf-8")
-        git(path, "add", "-A")
-        git(path, "commit", "--quiet", "-m", "dist")
-
-    publish(seed)
-    return path, publish
+def tree_dir(tmp_path):
+    """A copy of guidelines/ to edit; point config.json's guidelines_dir at it."""
+    d = tmp_path / "guidelines"
+    shutil.copytree(GUIDELINES, str(d))
+    return d
 
 
 def write_config(home, **cfg):
