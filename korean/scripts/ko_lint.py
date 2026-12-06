@@ -129,6 +129,7 @@ MAX_JOIN = 3  # sentences merged into one, or one split into
 # unrelated text.
 MIN_PAIR_SIM = 0.35
 ALIGN_MAX = 10000  # cells of the alignment table for one changed region; beyond it only a band is filled
+CHAR_MAX = 1000000  # characters x characters of a changed stretch compared at once; beyond it, line pair by line pair
 SHOW = 150  # characters of a sentence shown in a warning
 
 
@@ -333,18 +334,80 @@ def align(bs, as_, idf=None):
     return out[::-1]
 
 
+def heaviest(pairs, weights):
+    """The subsequence of pairs (sorted by their first item) whose second items increase too and whose
+    weights add up to the most. A Fenwick tree of (best total, pair) over the ranks of the second items
+    keeps it at n log n."""
+    rank = {j: r for r, j in enumerate(sorted(j for _, j in pairs), 1)}
+    tree, best, prev = [(0, -1)] * (len(pairs) + 1), [], []
+    for k, (_, j) in enumerate(pairs):
+        top, r = (0, -1), rank[j] - 1
+        while r:  # the best chain ending below rank[j]
+            top = max(top, tree[r])
+            r -= r & -r
+        best.append(top[0] + weights[k])
+        prev.append(top[1])
+        r = rank[j]
+        while r < len(tree):
+            tree[r] = max(tree[r], (best[k], k))
+            r += r & -r
+    out, k = [], max(range(len(pairs)), key=best.__getitem__) if pairs else -1
+    while k >= 0:
+        out.append(pairs[k])
+        k = prev[k]
+    return out[::-1]
+
+
+def stretches(xs, ys, weight=len):
+    """(anchors, changed) for two sequences: anchors are the (i, j) of equal items that the alignment
+    keeps, changed the (i1, i2, j1, j2) of the stretches between them. Anchors are the common head and
+    tail, then the items found once on each side, in the common order worth the most weight(item),
+    and again inside each stretch between those (patience diff). By characters, of two swapped lines
+    the shorter one counts as moved; marker_groups counts sentences instead, so the fewest do.
+    A stretch without such items stays unanchored, and align() pairs its repeated items too, at a cost
+    that does not grow with how often they repeat. difflib's SequenceMatcher, used before, does: a
+    list that repeats one line took minutes (#21)."""
+    found, todo = [], [(0, len(xs), 0, len(ys))]
+    while todo:
+        x0, x1, y0, y1 = todo.pop()
+        while x0 < x1 and y0 < y1 and xs[x0] == ys[y0]:
+            found.append((x0, y0))
+            x0, y0 = x0 + 1, y0 + 1
+        while x0 < x1 and y0 < y1 and xs[x1 - 1] == ys[y1 - 1]:
+            x1, y1 = x1 - 1, y1 - 1
+            found.append((x1, y1))
+        if x0 == x1 or y0 == y1:
+            continue
+        cx, cy = Counter(xs[x0:x1]), Counter(ys[y0:y1])
+        once = {ys[j]: j for j in range(y0, y1) if cy[ys[j]] == 1}
+        cand = [(i, once[xs[i]]) for i in range(x0, x1) if cx[xs[i]] == 1 and xs[i] in once]
+        mid = heaviest(cand, [weight(xs[i]) for i, _ in cand])
+        for i, j in mid:
+            todo.append((x0, i, y0, j))
+            found.append((i, j))
+            x0, y0 = i + 1, j + 1
+        if mid:
+            todo.append((x0, x1, y0, y1))
+    found.sort()
+    changed, pi, pj = [], 0, 0
+    for i, j in found + [(len(xs), len(ys))]:
+        if i > pi or j > pj:
+            changed.append((pi, i, pj, j))
+        pi, pj = i + 1, j + 1
+    return found, changed
+
+
 def marker_groups(before, after):
     """Sentence groups whose meaning markers differ, in the order of the correction: the candidates the
-    agent decides on. Sentences that did not change anchor the alignment, so only the runs between them
-    are paired. Each group: {'b', 'a' (units), 'line' (1-based line in the correction or None), 'b_line',
-    'change', 'why'}; 'why' names what makes the pair less than one sentence and its rewrite, or is ''."""
+    agent decides on. Sentences that did not change anchor the alignment (stretches()), so only the
+    runs between them are paired. Each group: {'b', 'a' (units), 'line' (1-based line in the correction
+    or None), 'b_line', 'change', 'why'}; 'why' names what makes the pair less than one sentence and its
+    rewrite, or is ''."""
     bu, au = sentence_units(before), sentence_units(after)
-    sm = difflib.SequenceMatcher(None, [u[3].strip() for u in bu], [u[3].strip() for u in au], autojunk=False)
+    _, changed = stretches([u[3].strip() for u in bu], [u[3].strip() for u in au], lambda s: 1)
     idf = idf_of([u[3] for u in bu + au])
     out = []
-    for tag, i1, i2, j1, j2 in sm.get_opcodes():
-        if tag == "equal":
-            continue
+    for i1, i2, j1, j2 in changed:
         pairs = align(bu[i1:i2], au[j1:j2], idf)
         for k, (bs, as_) in enumerate(pairs):
             bt, at = " ".join(u[3] for u in bs), " ".join(u[3] for u in as_)
@@ -368,6 +431,32 @@ def marker_groups(before, after):
             out.append({"b": bs, "a": as_, "line": as_[0][0] + 1 if as_ else None,
                         "b_line": bs[0][0] + 1 if bs else None, "change": change, "why": why})
     return out
+
+
+def change_rate(before, after):
+    """Share of the characters that changed, 0 to 1. A text over CHAR_MAX is not compared at once,
+    which took minutes on a list that repeats one line (#21): unchanged lines anchor (stretches()) and
+    each stretch between them is compared character by character, or first paired line by line, the
+    way sentences are, when it is over CHAR_MAX too."""
+    def matched(x, y):
+        return sum(m.size for m in difflib.SequenceMatcher(None, x, y, autojunk=False).get_matching_blocks())
+
+    bl, al = before.splitlines(True), after.splitlines(True)
+    if len(before) * len(after) <= CHAR_MAX:
+        found, changed = [], [(0, len(bl), 0, len(al))]  # the whole text at once, which also sees moved lines
+    else:
+        found, changed = stretches(bl, al)
+    same, idf = sum(len(bl[i]) for i, _ in found), None
+    for i1, i2, j1, j2 in changed:
+        x, y = "".join(bl[i1:i2]), "".join(al[j1:j2])
+        if len(x) * len(y) <= CHAR_MAX:
+            same += matched(x, y)
+            continue
+        idf = idf or idf_of(bl + al)
+        for bs, as_ in align([(i, 0, 0, bl[i]) for i in range(i1, i2)], [(j, 0, 0, al[j]) for j in range(j1, j2)], idf):
+            same += matched("".join(u[3] for u in bs), "".join(u[3] for u in as_))
+    total = len(before) + len(after)
+    return 1 - 2 * same / total if total else 0.0
 
 
 WHY = {
@@ -513,7 +602,7 @@ def pair_checks(before, after, g, doctype=""):
     if grew:
         out.append(("warn", "injected", None, "the correction introduced symptoms the original did not have: %s" % ", ".join(grew)))
     if len(before) <= 20000 and len(after) <= 20000:
-        rate = 1 - difflib.SequenceMatcher(None, before, after, autojunk=False).ratio()
+        rate = change_rate(before, after)
         stats["change_rate"] = round(rate, 3)
         b_sents = kdb.split_sentences(b_text)
         if b_sents:

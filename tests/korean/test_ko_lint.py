@@ -3,8 +3,10 @@ that changed meaning, tokens, register or layout.
 
 The golden folders follow the layout of epoko77-ai/im-not-ai: input.txt, good_output.txt (must
 pass), bad_output.txt (must fail) and expected_failures.json (which gates the bad one trips)."""
+import difflib
 import json
 import os
+import time
 
 import pytest
 
@@ -371,6 +373,75 @@ def test_a_long_run_of_changed_sentences_is_still_paired_one_by_one():
     before[90], after[90] = "90번 모듈의 해당 설정 값을 점검했습니다.", "90번 모듈의 이 설정 값은 점검하지 않았습니다."
     groups = ko_lint.marker_groups("\n".join(before), "\n".join(after))
     assert [(g["line"], g["change"], g["why"]) for g in groups] == [(11, "부정 1->0", ""), (91, "부정 0->1", "")]
+
+
+def repeated_list(n):
+    """The list from #21: n lines alternating an item and a result line that repeats, and the correction
+    that turns every 해당 into 그."""
+    lines = []
+    for i in range(1, n // 2 + 1):
+        lines += ["- %d번 항목의 해당 설정을 점검함" % i, "  - 결과: 이상 없음"]
+    before = "\n".join(lines) + "\n"
+    return before, before.replace("해당", "그")
+
+
+@pytest.mark.parametrize("n", [800, 3000])
+def test_a_long_list_that_repeats_one_line_is_checked_in_seconds(seed, n):
+    # #21: difflib took 105 s on 800 lines (the character comparison, under its 20000-character limit)
+    # and 79 s on 3000 (the sentence alignment). Both are about a second now; the limit leaves room
+    # for a slow machine and still catches a return to minutes.
+    before, after = repeated_list(n)
+    start = time.perf_counter()
+    issues, stats = ko_lint.pair_checks(before, after, seed, "pr")
+    assert time.perf_counter() - start < 10
+    assert issues == []
+    assert stats.get("change_rate") == (0.043 if n == 800 else None)  # over 20000 characters: not measured
+
+
+def test_a_changed_copy_of_a_repeated_line_is_paired_in_place():
+    # difflib matched the copies of '결과: 이상 없음' in order, so past the changed copy each original
+    # paired with the next copy, and the lost negation came out as a dropped sentence with no line (#21)
+    before, after = repeated_list(20)
+    lines = after.splitlines()
+    lines[11] = "  - 결과: 이상 있음"
+    assert candidates(before, "\n".join(lines) + "\n") == [(12, "부정 1->0")]
+
+
+def test_anchors_are_the_items_found_once_on_each_side():
+    xs = ["머리", "반복", "가", "반복", "나", "반복", "꼬리"]
+    ys = ["머리", "반복", "가'", "반복", "나", "반복", "반복", "꼬리"]
+    found, changed = ko_lint.stretches(xs, ys)
+    # the head (머리 반복) and tail (반복 꼬리), then 나 (once on each side), then the tail of the stretch
+    # before 나; the extra 반복 is a stretch of its own, which align() pairs
+    assert found == [(0, 0), (1, 1), (3, 3), (4, 4), (5, 6), (6, 7)]
+    assert changed == [(2, 3, 2, 3), (5, 5, 5, 6)]
+
+
+def test_of_two_swapped_items_the_lighter_one_moves():
+    xs, ys = ["짧은 줄\n", "이 줄은 훨씬 더 긴 줄입니다\n"], ["이 줄은 훨씬 더 긴 줄입니다\n", "짧은 줄\n"]
+    assert ko_lint.stretches(xs, ys)[0] == [(1, 0)]  # by characters the long line stays
+    xs, ys = ["가", "나", "아주 긴 문장 하나"], ["아주 긴 문장 하나", "가", "나"]
+    assert ko_lint.stretches(xs, ys, lambda s: 1)[0] == [(0, 1), (1, 2)]  # by count the two stay
+    assert ko_lint.heaviest([(0, 2), (1, 0), (2, 1)], [5, 1, 1]) == [(0, 2)]
+    assert ko_lint.heaviest([(0, 2), (1, 0), (2, 1)], [1, 1, 1]) == [(1, 0), (2, 1)]
+
+
+def test_change_rate_of_a_short_text_is_the_character_ratio():
+    before, after = read("07_merge_negation", "input.txt"), read("07_merge_negation", "bad_output.txt")
+    old = 1 - difflib.SequenceMatcher(None, before, after, autojunk=False).ratio()
+    assert ko_lint.change_rate(before, after) == pytest.approx(old)
+
+
+def test_change_rate_of_a_long_text_compares_the_stretches_between_unchanged_lines():
+    # over CHAR_MAX the text is compared stretch by stretch; on prose that comes out at the ratio of
+    # the whole text, also where a stretch merges lines
+    before = "\n".join(read(c, f) for c in sorted(os.listdir(GOLDEN))
+                       for f in ("input.txt", "good_output.txt", "bad_output.txt") if os.path.exists(os.path.join(GOLDEN, c, f)))
+    after = before.replace(read("07_merge_negation", "input.txt"), read("07_merge_negation", "bad_output.txt"), 1)
+    after = after.replace("해당", "이").replace("하였습니다", "했습니다")
+    assert len(before) * len(after) > ko_lint.CHAR_MAX
+    old = 1 - difflib.SequenceMatcher(None, before, after, autojunk=False).ratio()
+    assert ko_lint.change_rate(before, after) == pytest.approx(old, abs=0.005)
 
 
 def test_split_pair_input():
