@@ -42,5 +42,5 @@
 2. 같은 PR에 그 사례를 평가 사례로 더합니다(`tests/eval/cases/`, `stage`는 `capability`). 만드는 법은 [tests/eval/README.md](../tests/eval/README.md)에 있습니다.
 3. 고친 트리로 시험하려면 `~/.humanizer-ko/config.json`의 `guidelines_dir`을 이 폴더의 작업 사본으로 지정하고 에이전트를 부릅니다.
 4. `python -I tests/eval/run.py`로 평가를 돌려 결과를 PR에 적습니다. 새 사례가 통과하면 `stage`를 `regression`으로 바꾸고, 원래 `regression`이던 사례는 모두 통과해야 합니다.
-5. PR은 CODEOWNERS의 리뷰를 받고 CI(`python -I korean/scripts/tree.py --check`와 테스트)를 통과해야 병합됩니다.
-6. 병합되면 새 플러그인 버전이 되어 자동 업데이트로 모두에게 퍼집니다.
+5. PR은 CODEOWNERS의 리뷰를 받고 CI(`python -I korean/scripts/tree.py --check`와 테스트)를 통과해야 Merge됩니다.
+6. Merge되면 새 플러그인 버전이 되어 자동 업데이트로 모두에게 퍼집니다.
