@@ -720,18 +720,22 @@ def lint(source, g, doctype="", before=None, heading="", learned=None, top=60, n
         if no not in trail_at:  # code block, comment, quote line
             continue
         trail = trail_at[no]
-        # the guards lock text in backticks and quotes: a word found there could not be changed anyway
-        raw = blank(raw, protected_spans(raw))
+        # the guards lock text in backticks and quotes: a word found there could not be changed anyway.
+        # A regex may still match across the masked text (이는 [^.\n]{0,40}의미합니다), so the finding
+        # shows the line as written: blank() keeps the length, and a match is cut back out of raw (#24)
+        masked = blank(raw, protected_spans(raw))
         for w in g["words"]:
-            for m in kdb.rx_compile(w["detect"]).finditer(raw):
+            for m in kdb.rx_compile(w["detect"]).finditer(masked):
+                found = raw[m.start():m.end()]
                 add("error" if w.get("severity", "error") == "error" else "warn", "avoid-word", no,
-                    "'%s' -> %s" % (m.group(0), w.get("instead", "")), word=w.get("title", ""), match=m.group(0))
+                    "'%s' -> %s" % (found, w.get("instead", "")), word=w.get("title", ""), match=found)
         for rx, title in personal:
-            for m in rx.finditer(raw):
-                add("error", "learned-rule", no, "'%s' -> %s" % (m.group(0), title), match=m.group(0))
+            for m in rx.finditer(masked):
+                found = raw[m.start():m.end()]
+                add("error", "learned-rule", no, "'%s' -> %s" % (found, title), match=found)
         for sym, sdef in g["symptoms"].items():
-            for _, _, matched, hint in kdb.detect(sdef, raw):
-                add_symptom(sym, no, trail, matched.strip(" ,."), hint)
+            for s, e, _, hint in kdb.detect(sdef, masked):
+                add_symptom(sym, no, trail, raw[s:e].strip(" ,."), hint)
 
     bullets = [(no, text, trail) for no, kind, text, trail in rows if kind == "bullet"]
     for no, text, trail in bullets:
