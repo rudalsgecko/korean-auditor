@@ -240,6 +240,18 @@ def test_glued_an_counts_before_every_form_of_doeda():
     assert text == "재현이 안됩니다.\n" and len(items) == 1
 
 
+def test_eliminating_eopsaeda_is_not_a_negation():
+    # 없애다 (remove) is a verb of its own, not 없다 (#17)
+    count = lambda s: ko_lint.meaning_markers(s)["부정(안, 않, 없, 아니)"]  # noqa: E731
+    removed = ("중복을 없애고", "없앤 코드", "없앨 예정", "호출을 없앴습니다.", "분기 없앰.", "검사를 없앱니다.")
+    assert [count(s) for s in removed] == [0] * 6
+    assert [count(s) for s in ("오류가 없습니다.", "파일이 없어졌다.")] == [1, 1]
+    after = "불필요한 호출을 지웠습니다.\n"
+    assert ko_lint.restore("불필요한 호출을 없앴습니다.\n", after) == (after, [])
+    text, items = ko_lint.restore("오류가 없습니다.\n", "오류가 있습니다.\n")
+    assert text == "오류가 없습니다.\n" and len(items) == 1
+
+
 def test_rewording_an_everyday_marker_word_does_not_put_the_sentence_back(seed):
     # 확인 or 완료 alone, 가능성 -> 수 있다, a noun 계획, a simile 듯이: the other fixes in the sentence stay
     for before, after in [
