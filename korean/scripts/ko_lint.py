@@ -108,14 +108,16 @@ JOSA = re.compile(r"(으로|에서|에게|까지|부터|이다|이며|이고|은
 HANGUL = kdb.HANGUL
 # Quoted text stays as it is (guard-tokens): UI strings, error messages, quoted words. Only spans that
 # hold Hangul count (ASCII in quotes is already fact-mismatch's), and a span never crosses a line. A
-# straight quote opens and closes only next to a non-alphanumeric, so that don't and user's do not pair.
+# straight quote opens and closes only next to a non-alphanumeric, so that don't and user's do not pair,
+# and a straight single quote before two digits and 년 is an abbreviated year ('24년), not an opening quote.
 QUOTE_PAIRS = (("“", "”"), ("‘", "’"), ("「", "」"), ("『", "』"), ('"', '"'), ("'", "'"))
 
 
 def _quote_rx(o, c):
     edge = o == c
-    return "%s%s[^%s\\n]{1,300}%s%s" % ("(?<![A-Za-z0-9])" if edge else "", re.escape(o), re.escape(o + c),
-                                       re.escape(c), "(?![A-Za-z0-9])" if edge else "")
+    year = "(?!\\d{2}년)" if o == "'" else ""
+    return "%s%s%s[^%s\\n]{1,300}%s%s" % ("(?<![A-Za-z0-9])" if edge else "", re.escape(o), year, re.escape(o + c),
+                                         re.escape(c), "(?![A-Za-z0-9])" if edge else "")
 
 
 QUOTE = re.compile("|".join(_quote_rx(o, c) for o, c in QUOTE_PAIRS))

@@ -142,6 +142,20 @@ def test_quotes_need_hangul_and_ignore_apostrophes():
     assert ko_lint.quoted("```\n\"저장 실패\"\n```\n") == {}
 
 
+def test_an_abbreviated_year_does_not_open_a_quote(seed):
+    # '24년 is a year, not the start of a quote that the next ' would close (#19)
+    assert ko_lint.quoted("'24년 하반기 결산에서 '저장' 버튼 오류를 고쳤습니다.") == {"저장": 1}
+    assert ko_lint.quoted("'24년과 '25년 실적을 비교했습니다.") == {}
+    assert ko_lint.quoted("'10분 후 다시 시도' 문구가 뜹니다.") == {"10분 후 다시 시도": 1}  # other digits still quote
+    r = ko_lint.lint("'24년 하반기 결산에서 금번 '저장' 버튼 오류를 고쳤습니다.\n", seed, "pr")
+    assert [i["word"] for i in r["errors"]] == ["금번"]
+    before = "'24년 하반기 결산에서 '저장' 버튼 오류를 고쳤습니다.\n"
+    r = ko_lint.lint("'24년 하반기 결산 때 '저장' 버튼 오류를 고쳤습니다.\n", seed, "pr", before=before)
+    assert "quote-span" not in kinds(r)
+    r = ko_lint.lint("'24년 하반기 결산에서 '저장하기' 버튼 오류를 고쳤습니다.\n", seed, "pr", before=before)
+    assert [i["kind"] for i in r["errors"]] == ["quote-span"]
+
+
 def test_quote_marks_may_change_but_not_the_text_inside(seed):
     before = "화면에 \"저장하지 못했습니다\"가 뜹니다.\n"
     r = ko_lint.lint("화면에 “저장하지 못했습니다”가 뜹니다.\n", seed, "pr", before=before)
