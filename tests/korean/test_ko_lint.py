@@ -6,6 +6,7 @@ pass), bad_output.txt (must fail) and expected_failures.json (which gates the ba
 import difflib
 import json
 import os
+import re
 import time
 
 import pytest
@@ -171,6 +172,21 @@ def test_words_and_symptoms_are_not_reported_in_locked_text(seed):
     assert not r["errors"] and not [i for i in r["warnings"] if i["kind"] == "symptom"]
     r = ko_lint.lint("금번 배포에서 해당 오류를 고쳤습니다.\n", seed, "pr")
     assert [i["word"] for i in r["errors"]] == ["금번"]
+
+
+def test_a_finding_across_locked_text_shows_the_text_as_written(seed):
+    # the regexes run on the masked line, but the finding cuts its match out of the line itself (#24)
+    import audit_report
+    for line, sym, match in (('이는 "저장 실패" 상태를 의미합니다.', "empty-frame", '이는 "저장 실패" 상태를 의미합니다'),
+                             ("이는 `foo bar` 상태를 의미합니다.", "empty-frame", "이는 `foo bar` 상태를 의미합니다"),
+                             ("단순히 “설정” 화면이 아니라 흐름을 바꿉니다.", "contrast-frame", "단순히 “설정” 화면이 아니라"),
+                             ('**"설정" 화면:** 바꿨습니다.', "punctuation", '**"설정" 화면:**')):
+        found = [i for i in ko_lint.lint(line + "\n", seed, "pr")["warnings"] if i.get("symptom") == sym]
+        assert [i["match"] for i in found] == [match] and ko_lint.MASK not in found[0]["message"], found
+        assert "<mark>" in audit_report.highlight(line, [match])  # so the report can mark it
+    rule = (re.compile(r"화면[^.\n]{0,10}바꿨"), "규칙")  # a personal rule may cross locked text too
+    r = ko_lint.lint("화면 “설정”을 바꿨습니다.\n", seed, "pr", learned={"rules": [rule]})
+    assert [i["match"] for i in r["errors"]] == ["화면 “설정”을 바꿨"]
 
 
 def test_quote_lines_are_locked_but_alerts_are_the_authors(seed):
