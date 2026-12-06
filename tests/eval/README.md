@@ -46,6 +46,7 @@ pair 검사의 경고(`meaning-marker`, `over-edit` 등)는 기록만 하고 통
 ```
 
 - `fix`와 `keep`의 구절은 `input.txt`에 있어야 합니다. `keep` 구절 안에 `fix` 구절이 들어가면 안 됩니다. `python -m pytest tests/korean/test_eval.py`가 확인합니다.
+- 따옴표 안의 글을 `keep`에 넣을 때는 따옴표를 빼고 안의 글자만 적습니다. `quote-span` 검사는 따옴표 모양만 바뀐 것을 허용하므로 채점도 그래야 합니다. 이것도 위 테스트가 확인합니다.
 - `stage`는 처음에 `capability`로 둡니다. 에이전트가 아직 못 하는 일입니다. 평가에서 통과하면 `regression`으로 옮깁니다. `regression` 사례가 실패하면 그 PR이 무언가를 망가뜨린 것입니다.
 - 고칠 글과 그대로 둘 글을 섞습니다. 과교정이 가장 흔한 실패입니다.
 - 채택한 slop 제보는 처방 PR에 사례도 한 건 더합니다(`guidelines/README.md`의 "바꾸는 방법").
