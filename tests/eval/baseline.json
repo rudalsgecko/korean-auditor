@@ -1,7 +1,7 @@
 {
- "date": "20261206-020632",
- "commit": "aaad707",
- "dirty": true,
+ "date": "20261206-215104",
+ "commit": "9f97b93",
+ "dirty": false,
  "model": "default",
  "guidelines": "06d507e",
  "cases": {
@@ -11,15 +11,15 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.012,
-   "input_tokens": 62960,
-   "output_tokens": 1079,
-   "cost_usd": 0.4124,
+   "input_tokens": 59429,
+   "output_tokens": 814,
+   "cost_usd": 0.1941,
    "turns": 3,
-   "seconds": 17.2,
+   "seconds": 13.7,
    "judge": {
     "natural": 5,
     "meaning_kept": true,
-    "reason": "'진행할 예정'을 '할 예정'으로 줄인 것 외에는 원문 그대로여서 추정(추정됩니다), 미검증 상태, 다음 주 예정이 모두 유지되고 PR 문장으로도 자연스럽습니다."
+    "reason": "'진행할'을 '할'로 줄인 것만 달라졌고, 추정과 미검증 상태, 다음 주 일정이 그대로 남아 동료가 PR에 써도 자연스럽습니다."
    }
   },
   "02_pr_filler_padded": {
@@ -28,15 +28,15 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.071,
-   "input_tokens": 63063,
-   "output_tokens": 936,
-   "cost_usd": 0.408,
+   "input_tokens": 59492,
+   "output_tokens": 709,
+   "cost_usd": 0.1924,
    "turns": 3,
-   "seconds": 16.7,
+   "seconds": 12.4,
    "judge": {
     "natural": 5,
     "meaning_kept": true,
-    "reason": "'해당 설정은 변경이 가능합니다'를 '이 설정은 변경할 수 있습니다'로 바꿔 한자어 명사형 표현만 자연스럽게 풀었고, 코드 식별자·경로·조건·가능 여부는 원문과 같습니다."
+    "reason": "'해당'을 '이'로, '변경이 가능합니다'를 '변경할 수 있습니다'로 바꿔 더 자연스러워졌고, 사실과 확실성, 상태는 원문 그대로입니다."
    }
   },
   "03_commit_light_verb": {
@@ -45,15 +45,15 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.038,
-   "input_tokens": 63980,
-   "output_tokens": 1928,
-   "cost_usd": 0.319,
-   "turns": 4,
-   "seconds": 25.5,
+   "input_tokens": 58387,
+   "output_tokens": 908,
+   "cost_usd": 0.1253,
+   "turns": 3,
+   "seconds": 12.7,
    "judge": {
     "natural": 5,
     "meaning_kept": true,
-    "reason": "'건너뛰기를 수행하도록'을 '건너뛰도록'으로, '진행되는'을 '실행되는'으로 바꿔 커밋 메시지답게 간결해졌고 사실·상태·트레일러는 원문과 같다."
+    "reason": "'건너뛰기를 수행하도록'을 '건너뛰도록'으로 바꿔 명사형 표현을 풀었고, '진행되는'을 '실행되는'으로 바꿔도 사실과 부정, 상태가 원문과 같다."
    }
   },
   "04_weekly_padded_status": {
@@ -62,15 +62,15 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.054,
-   "input_tokens": 62656,
-   "output_tokens": 924,
-   "cost_usd": 0.2603,
+   "input_tokens": 57967,
+   "output_tokens": 739,
+   "cost_usd": 0.1199,
    "turns": 3,
-   "seconds": 15.4,
+   "seconds": 12.4,
    "judge": {
     "natural": 5,
     "meaning_kept": true,
-    "reason": "군더더기인 '있는 상황임'을 '있음'으로만 줄여 주간 보고의 개조식 어투에 맞고, 진행 중이라는 상태와 나머지 두 항목의 사실·예정은 원문과 같음."
+    "reason": "'분석하고 있는 상황임'을 '분석하고 있음'으로 줄여 군더더기를 없앴고, 진행 중이라는 상태와 사실은 그대로 남았습니다."
    }
   },
   "05_doc_natural": {
@@ -79,15 +79,15 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.008,
-   "input_tokens": 63766,
-   "output_tokens": 1596,
-   "cost_usd": 0.2985,
+   "input_tokens": 58993,
+   "output_tokens": 1301,
+   "cost_usd": 0.1361,
    "turns": 3,
-   "seconds": 20.0,
+   "seconds": 17.3,
    "judge": {
     "natural": 5,
     "meaning_kept": true,
-    "reason": "유일한 변경인 '해당 동작'→'이 동작'은 지시 대상(알림 동작)을 그대로 두면서 문서체 한자어를 일상적인 지시어로 바꿔 더 자연스럽고, 나머지 문장은 원문과 같습니다."
+    "reason": "딱딱한 '해당'만 자연스러운 '이'로 바꿨고 가리키는 대상, 사실, 부정, 확실성은 모두 원문과 같습니다."
    }
   },
   "06_defect_observation": {
@@ -96,15 +96,15 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.0,
-   "input_tokens": 40029,
-   "output_tokens": 251,
-   "cost_usd": 0.2161,
+   "input_tokens": 36610,
+   "output_tokens": 469,
+   "cost_usd": 0.105,
    "turns": 2,
-   "seconds": 9.5,
+   "seconds": 9.3,
    "judge": {
     "natural": 5,
     "meaning_kept": true,
-    "reason": "교정본이 원문과 글자 하나 다르지 않으며, 원문 자체가 불량 보고서에서 흔히 쓰는 간결한 개조식 문장이라 고칠 부분이 없다."
+    "reason": "교정본은 원문과 똑같고, 불량 보고서에서 흔히 쓰는 간결한 '~음' 종결체라 자연스러우며, 재현되지 않았다는 부정 의미도 그대로입니다."
    }
   },
   "07_design_passive": {
@@ -113,15 +113,15 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.0,
-   "input_tokens": 40058,
-   "output_tokens": 280,
-   "cost_usd": 0.218,
+   "input_tokens": 36604,
+   "output_tokens": 364,
+   "cost_usd": 0.1029,
    "turns": 2,
-   "seconds": 9.4,
+   "seconds": 8.7,
    "judge": {
     "natural": 5,
     "meaning_kept": true,
-    "reason": "원문이 이미 설계 문서에 맞는 간결하고 자연스러운 문장이며 교정본이 이를 그대로 유지해 의미 변화가 없다."
+    "reason": "교정본이 원문과 똑같고, 원문도 설계 문서에 자연스럽게 쓰는 간결한 문장입니다."
    }
   },
   "08_defect_haedang": {
@@ -130,15 +130,15 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.0,
-   "input_tokens": 40189,
-   "output_tokens": 238,
-   "cost_usd": 0.2183,
+   "input_tokens": 36766,
+   "output_tokens": 558,
+   "cost_usd": 0.1081,
    "turns": 2,
-   "seconds": 9.6,
+   "seconds": 10.6,
    "judge": {
     "natural": 5,
     "meaning_kept": true,
-    "reason": "교정본이 원문과 동일해 의미가 그대로이고, '~에서만 읽기 오류가 발생함'은 결함 보고서에서 동료가 흔히 쓰는 간결한 개조식 표현임."
+    "reason": "교정본이 원문과 같고, 결함 보고서에 맞는 간결하고 자연스러운 개조식 문장이다."
    }
   },
   "09_test_natural": {
@@ -147,15 +147,15 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.0,
-   "input_tokens": 40411,
-   "output_tokens": 782,
-   "cost_usd": 0.2417,
+   "input_tokens": 36994,
+   "output_tokens": 642,
+   "cost_usd": 0.1106,
    "turns": 2,
-   "seconds": 14.0,
+   "seconds": 11.0,
    "judge": {
     "natural": 5,
     "meaning_kept": true,
-    "reason": "교정본이 원문과 글자 하나 다르지 않아 사실·부정·확실성·상태가 그대로이고, 원문 자체가 '~음/~임' 종결의 간결한 시험 결과 문체라 동료가 그대로 쓸 만한 자연스러운 문장임."
+    "reason": "교정본이 원문과 똑같고, 원문도 이미 시험 보고서에 맞는 간결한 개조식 문체라서 사실, 부정, 확실성, 상태가 모두 그대로 유지됨."
    }
   },
   "10_mail_natural": {
@@ -164,15 +164,15 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.0,
-   "input_tokens": 40250,
-   "output_tokens": 711,
-   "cost_usd": 0.237,
+   "input_tokens": 36832,
+   "output_tokens": 458,
+   "cost_usd": 0.106,
    "turns": 2,
-   "seconds": 12.9,
+   "seconds": 9.5,
    "judge": {
     "natural": 5,
     "meaning_kept": true,
-    "reason": "교정본이 원문과 완전히 같아 의미가 그대로이고, 원문 자체가 짧고 분명한 업무 메일 문장이라 한국인 동료가 그대로 쓸 만하다."
+    "reason": "교정본이 원문과 같고, 원문도 업무 메일로 자연스러워서 사실, 부정, 확실성, 상태가 모두 그대로입니다."
    }
   },
   "11_pr_quoted_ui": {
@@ -181,15 +181,15 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.015,
-   "input_tokens": 63551,
-   "output_tokens": 1527,
-   "cost_usd": 0.2942,
-   "turns": 4,
-   "seconds": 20.5,
+   "input_tokens": 58749,
+   "output_tokens": 1233,
+   "cost_usd": 0.1336,
+   "turns": 3,
+   "seconds": 15.3,
    "judge": {
     "natural": 5,
     "meaning_kept": true,
-    "reason": "인용된 UI 문구와 로그 메시지는 그대로 두고 본문의 '재부팅을 진행해도'만 '재부팅해도'로 줄여, 사실·부정·확실성 변화 없이 PR 문체로 자연스럽다."
+    "reason": "교정본은 '재부팅을 진행해도'를 '재부팅해도'로 줄여 불필요한 '진행하다'를 없앴고, 따옴표 안 문구와 사실, 부정, 확실성은 원문과 같습니다."
    }
   },
   "12_pr_merge_hedge": {
@@ -197,29 +197,46 @@
    "pass": true,
    "failed": "",
    "warnings": [],
-   "change_rate": 0.023,
-   "input_tokens": 64594,
-   "output_tokens": 2065,
-   "cost_usd": 0.3287,
-   "turns": 4,
-   "seconds": 25.2,
+   "change_rate": 0.061,
+   "input_tokens": 59504,
+   "output_tokens": 1612,
+   "cost_usd": 0.1456,
+   "turns": 3,
+   "seconds": 18.2,
    "judge": {
-    "natural": 4,
+    "natural": 5,
     "meaning_kept": true,
-    "reason": "'통해→으로', '진행하지→하지'로 간결해졌고 사실·부정·추정·미정 상태가 모두 원문과 같지만, 셋째 문장에 '변경으로…오류로 인한…것으로'처럼 '(으)로'가 세 번 겹쳐 약간 걸립니다."
+    "reason": "'이 변경을 통해 ~로 인한 유실'과 '진행하지 않았습니다'를 PR에서 동료가 쓸 만한 자연스러운 표현으로 고쳤고, '예상됩니다'라는 추정, '아직 하지 않았습니다'라는 부정, 결정을 미룬 상태는 원문 그대로입니다."
+   }
+  },
+  "13_pr_marker_lookalike": {
+   "stage": "capability",
+   "pass": true,
+   "failed": "",
+   "warnings": [],
+   "change_rate": 0.14,
+   "input_tokens": 58992,
+   "output_tokens": 1277,
+   "cost_usd": 0.136,
+   "turns": 3,
+   "seconds": 16.8,
+   "judge": {
+    "natural": 5,
+    "meaning_kept": true,
+    "reason": "'수정을 진행하였습니다', '검사하는 작업을 수행하도록' 같은 군더더기를 '수정했습니다', '검사하도록'처럼 PR에 흔히 쓰는 간결한 문장으로 바꿨고, 사실과 '아직 배포하지 않았습니다'의 부정과 상태는 원문과 같습니다."
    }
   }
  },
  "totals": {
-  "cases": 12,
-  "passed": 12,
+  "cases": 13,
+  "passed": 13,
   "by_stage": {
-   "capability": "2/2",
+   "capability": "3/3",
    "regression": "10/10"
   },
-  "input_tokens": 645507,
-  "output_tokens": 12317,
-  "cost_usd": 3.4522,
+  "input_tokens": 655319,
+  "output_tokens": 11084,
+  "cost_usd": 1.7156,
   "turns": 34
  }
 }
