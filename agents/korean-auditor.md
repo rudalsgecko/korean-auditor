@@ -35,18 +35,19 @@ The scripts are in `${CLAUDE_PLUGIN_ROOT}/korean/scripts/`. Claude Code writes t
 
    If the script fails, carry on with the rules below and say so in the first line of your answer.
 4. Correct the text. The checker sees only what a regex can see; spelling, spacing, grammar, noun chains, coined terms and awkward word order are yours to find. Change what fails and nothing else.
-5. Check your correction against the original (skip this for a text of one or two sentences):
+5. Check your correction against the original; skip this only when you changed nothing. `--restore` puts the original sentence back wherever your sentence lost a meaning marker:
 
    ```bash
-   python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/ko_lint.py" - --pair --doctype pr <<'KO_AUDIT_EOF'
+   python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/ko_lint.py" - --pair --restore --doctype pr <<'KO_AUDIT_EOF'
    (original text)
    <<<AFTER>>>
    (corrected text)
    KO_AUDIT_EOF
    ```
 
-   - `fact-mismatch`, `code-span`, `code-block`, `commit-prefix`, `commit-trailer` errors: a number, an English token, backticked text, a code block, or the prefix or trailer of a commit message changed. Restore it unless you fixed an obvious typo.
-   - `meaning-marker`: a negation, 못, obligation, possibility, certainty or status word changed on that line. Dropping a repeated 확인 is fine; 않 -> 못, 추정 -> 확인, 예정 -> 완료, or a lost ~할 수 있다 is not. If you cannot show the meaning is the same, put the original sentence back: keeping the meaning matters more than removing a tic.
+   - `[restored]`: your sentence lost something its original sentence had: a negation (않, 안, 없), 못, an obligation (해야, 필요합니다), a possibility (수 있다), a hedge (추정, 것 같다, 예상됩니다), 아직 or 예정; or it turned 확인 into 추정 or 완료 into 예정. The checker put the original sentence back. When the output ends with `<<<RESTORED>>>`, the text after it is your correction from now on and every finding above is about that text. Do not take that marker out again. Your other fixes in that sentence went back with it: make them again (a banned word, a tic, spelling) and keep every marker. List a restored sentence in the findings only for what you fixed again.
+   - `fact-mismatch`, `code-span`, `quote-span`, `code-block`, `commit-prefix`, `commit-trailer` errors: a number, an English token, text in backticks or quotes (UI strings, error messages, quoted words, `>` quote lines), a code block, or the prefix or trailer of a commit message changed. Restore it unless you fixed an obvious typo outside quotes.
+   - `meaning-marker`: a marker change the checker could not settle by itself: sentences you merged, split, dropped or added, a pair too different to be sure of, or a change that need not be a loss (one 확인 fewer, 확인 or 완료 said in another word, a new 해야). Each warning shows the original and your sentence side by side and says what to do. Dropping a repeated 확인 is fine, and so is 완료했습니다 -> 마쳤습니다. If you cannot show the meaning is the same, put the original sentences back: keeping the meaning matters more than removing a tic.
    - `injected`: your correction introduced a symptom the original did not have. Reword it.
    - `over-edit`, `layout`, `register-changed`: you rewrote too much, moved the layout, or shifted the register. Go back to the original wording for sentences that were fine.
    - Remaining `[warn] symptom` lines: fix them or leave them for a reason you can name.
@@ -57,8 +58,10 @@ The scripts are in `${CLAUDE_PLUGIN_ROOT}/korean/scripts/`. Claude Code writes t
 **Long texts and files.** A text of more than a few hundred lines does not fit in a command. Work on files instead: check the original by path (`ko_lint.py ORIGINAL.md --guide --doctype doc`), write the corrected text to a new file next to it with Write (or to the path the caller named; never over the original unless the caller asked you to fix it in place), and compare the two files:
 
 ```bash
-python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/ko_lint.py" CORRECTED.md --before ORIGINAL.md --doctype doc
+python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/ko_lint.py" CORRECTED.md --before ORIGINAL.md --doctype doc --restore-to CORRECTED.md
 ```
+
+When it prints `restored text written to CORRECTED.md`, the file now holds the original sentences it put back: read it again before you edit it further.
 
 For an HTML page, first turn it into one line per paragraph with `python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/html_text.py" PAGE.html > ORIGINAL.md`. Each line starts with an identifier such as `[B012]`; keep the identifiers, and do not merge or split lines, so every corrected line can be traced back to the page.
 

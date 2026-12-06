@@ -12,8 +12,8 @@ import kdb
 import ko_lint
 
 GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "golden")
-GATES = {"fact-mismatch", "code-span", "code-block", "commit-prefix", "commit-trailer", "meaning-marker",
-         "injected", "over-edit", "layout", "register-changed"}
+GATES = {"fact-mismatch", "code-span", "quote-span", "code-block", "commit-prefix", "commit-trailer",
+         "meaning-marker", "injected", "over-edit", "layout", "register-changed"}
 
 
 def read(case, name):
@@ -130,6 +130,184 @@ def test_marker_loss_cannot_hide_behind_a_gain_on_another_line(seed):
 def test_possibility_reworded_is_not_a_marker_change(seed):
     r = ko_lint.lint("로그에서 확인할 수 있습니다.", seed, "pr", before="로그에서 확인이 가능합니다.")
     assert "meaning-marker" not in kinds(r)
+
+
+# ----------------------------------------------------------------- locked text
+
+def test_quotes_need_hangul_and_ignore_apostrophes():
+    assert ko_lint.quoted("don't touch the user's file, it's \"done\"") == {}
+    assert ko_lint.quoted("'해당'이 맞고 “저장 실패”와 「설정」, 『매뉴얼』을 본다") == {"해당": 1, "저장 실패": 1, "설정": 1, "매뉴얼": 1}
+    assert ko_lint.quoted("그는 \"'안 된다'고 했다\"고 적었다") == {"'안 된다'고 했다": 1}  # the outer quote holds the inner one
+    assert ko_lint.quoted("`\"저장\"` 문자열") == {}  # backticks are code-span's
+    assert ko_lint.quoted("```\n\"저장 실패\"\n```\n") == {}
+
+
+def test_quote_marks_may_change_but_not_the_text_inside(seed):
+    before = "화면에 \"저장하지 못했습니다\"가 뜹니다.\n"
+    r = ko_lint.lint("화면에 “저장하지 못했습니다”가 뜹니다.\n", seed, "pr", before=before)
+    assert "quote-span" not in kinds(r)
+    r = ko_lint.lint("화면에 저장하지 못했다는 문구가 뜹니다.\n", seed, "pr", before=before)
+    assert [i["kind"] for i in r["errors"]] == ["quote-span"]
+
+
+def test_words_and_symptoms_are_not_reported_in_locked_text(seed):
+    r = ko_lint.lint("오류 `금번 요청 실패`와 \"금번 해당 작업을 진행할 수 없음\" 문구가 뜹니다.\n", seed, "defect")
+    assert not r["errors"] and not [i for i in r["warnings"] if i["kind"] == "symptom"]
+    r = ko_lint.lint("금번 배포에서 해당 오류를 고쳤습니다.\n", seed, "pr")
+    assert [i["word"] for i in r["errors"]] == ["금번"]
+
+
+def test_quote_lines_are_locked_but_alerts_are_the_authors(seed):
+    quote = "고객 메일 원문:\n\n> 금번 배포 이후 해당 화면이 열리지 않습니다.\n"
+    r = ko_lint.lint(quote, seed, "mail")
+    assert not r["errors"] and not [i for i in r["warnings"] if i["kind"] == "symptom"]
+    r = ko_lint.lint(quote.replace("금번", "이번"), seed, "mail", before=quote)
+    assert [i["kind"] for i in r["errors"]] == ["quote-span"]
+    alert = "> [!NOTE]\n> 금번 배포부터 적용합니다.\n"
+    assert [i["word"] for i in ko_lint.lint(alert, seed, "pr")["errors"]] == ["금번"]
+
+
+# ----------------------------------------------------------------- sentence pairs
+
+def test_sentences_are_not_cut_inside_quotes_or_backticks():
+    units = ko_lint.sentence_units("- 화면에 \"저장 실패. 다시 시도\" 문구와 `a. b`가 뜹니다. 다음 문장입니다.\n")
+    assert [u[3] for u in units] == ["화면에 \"저장 실패. 다시 시도\" 문구와 `a. b`가 뜹니다.", "다음 문장입니다."]
+
+
+def test_merged_sentences_are_paired_as_a_group():
+    b = ko_lint.sentence_units("재시도 간격을 1초에서 5초로 늘렸습니다.\n최대 재시도 횟수는 3회로 줄였습니다.\n"
+                               "부하 시험은 하지 않았습니다.\n운영 환경에는 다음 주에 적용합니다.\n")
+    a = ko_lint.sentence_units("재시도 간격을 1초에서 5초로 늘리고 최대 재시도 횟수는 3회로 줄였으며 부하 시험은 하지 않았습니다.\n"
+                               "운영 환경에는 다음 주에 적용합니다.\n")
+    assert [(len(x), len(y)) for x, y in ko_lint.align(b, a)] == [(3, 1), (1, 1)]
+
+
+def test_marker_warning_shows_both_sentences_and_what_to_do(seed):
+    r = ko_lint.lint("운영 환경에서는 검증했습니다.\n", seed, "pr", before="운영 환경에서는 검증하지 않았습니다.\n")
+    [w] = [i for i in r["warnings"] if i["kind"] == "meaning-marker"]
+    assert w["line"] == 1 and "Put the original sentence back" in w["message"]
+    assert "original:  운영 환경에서는 검증하지 않았습니다." in w["message"]
+    assert "corrected: 운영 환경에서는 검증했습니다." in w["message"]
+
+
+def test_a_dropped_sentence_with_a_marker_is_reported(seed):
+    before = "캐시를 고쳤습니다. 운영 환경에서는 아직 검증하지 않았습니다.\n"
+    r = ko_lint.lint("캐시를 고쳤습니다.\n", seed, "pr", before=before)
+    [w] = [i for i in r["warnings"] if i["kind"] == "meaning-marker"]
+    assert "gone from the correction" in w["message"]
+
+
+# ----------------------------------------------------------------- restore
+
+def test_restore_puts_back_only_sentences_that_lost_a_marker():
+    before = ("## 원인\n\n캐시 만료 시간이 짧은 것이 원인으로 추정됩니다. 운영 환경에서는 아직 검증하지 않았습니다.\n"
+              "다음 주에 부하 시험을 진행할 예정입니다.\n")
+    after = ("## 원인\n\n캐시 만료 시간이 짧은 것이 원인입니다. 운영 환경에서는 아직 검증하지 못했습니다.\n"
+             "다음 주에 부하 시험을 할 예정입니다.\n")
+    text, items = ko_lint.restore(before, after)
+    assert text == before.replace("진행할", "할")  # the light-verb fix stays
+    assert [(i["line"], i["original"]) for i in items] == [
+        (3, "캐시 만료 시간이 짧은 것이 원인으로 추정됩니다."), (3, "운영 환경에서는 아직 검증하지 않았습니다.")]
+
+
+def test_restore_leaves_what_it_cannot_be_sure_of():
+    # one 확인 fewer is not a loss
+    assert ko_lint.restore("로그를 확인하고 설정을 확인했습니다.\n", "로그와 설정을 확인했습니다.\n")[1] == []
+    # merged sentences are only reported
+    assert ko_lint.restore(read("07_merge_negation", "input.txt"), read("07_merge_negation", "bad_output.txt"))[1] == []
+
+
+def test_short_negation_an_counts_but_not_inside_other_words():
+    count = lambda s: ko_lint.meaning_markers(s)["부정(안, 않, 없, 아니)"]  # noqa: E731
+    assert [count(s) for s in ("재현 안 됨.", "재현 안됨.", "안 했습니다.", "(안 됨)")] == [1, 1, 1, 1]
+    assert [count(s) for s in ("값이 안 나옵니다.", "화면이 안 뜸.", "창이 안 열리는 문제", "파일 안 열림.")] == [1, 1, 1, 1]
+    assert [count(s) for s in ("상자 안에서 찾았다.", "방안을 마련했다.", "안정적으로 동작한다.", "제안합니다.", "안내 문구")] == [0] * 5
+    text, items = ko_lint.restore("재현 안 됨.\n", "재현됨.\n")
+    assert text == "재현 안 됨.\n" and len(items) == 1
+    # the other 안 (inside) before a noun, and 1안, A안 (a proposal), are not negations
+    inside = ("상자 안 물건을 꺼냈다.", "괄호 안 내용을 지운다.", "루프 안 변수는 매번 초기화한다.", "서버 안 쪽에 둔다.",
+              "1안 채택 시 일정", "A안 검토 결과")
+    assert [count(s) for s in inside] == [0] * 6
+    assert ko_lint.restore("상자 안 물건을 꺼냈습니다.\n", "상자 속 물건을 꺼냈습니다.\n")[1] == []
+
+
+def test_rewording_an_everyday_marker_word_does_not_put_the_sentence_back(seed):
+    # 확인 or 완료 alone, 가능성 -> 수 있다, a noun 계획, a simile 듯이: the other fixes in the sentence stay
+    for before, after in [
+        ("결과를 확인했고 표현이 어색합니다 하였다.\n", "결과를 점검했고 표현이 어색합니다 했다.\n"),
+        ("어제 배포를 완료하였습니다.\n", "어제 배포를 마쳤습니다.\n"),
+        ("오류가 발생할 가능성이 있습니다.\n", "오류가 발생할 수 있습니다.\n"),
+        ("배포 계획을 팀에 공유했습니다.\n", "배포 일정을 팀에 공유했습니다.\n"),
+        ("물 흐르듯이 읽히도록 문장을 다듬었습니다.\n", "자연스럽게 읽히도록 문장을 다듬었습니다.\n"),
+    ]:
+        assert ko_lint.restore(before, after) == (after, []), before
+    r = ko_lint.lint("결과를 점검했고 표현이 어색합니다 했다.\n", seed, "pr", before="결과를 확인했고 표현이 어색합니다 하였다.\n")
+    [w] = [i for i in r["warnings"] if i["kind"] == "meaning-marker"]  # still reported, for the agent to judge
+    assert "확인 1->0" in w["message"] and "Make sure the meaning stayed the same" in w["message"]
+
+
+def test_a_change_the_guards_forbid_puts_the_sentence_back():
+    for before, after in [
+        ("캐시 설정이 원인으로 추정됩니다.\n", "캐시 설정이 원인으로 확인됩니다.\n"),  # guard-certainty: 추정 -> 확인
+        ("이 경우 요청이 실패할 수 있습니다.\n", "이 경우 요청이 실패합니다.\n"),  # guard-certainty: 가능 -> 단정
+        ("다음 주에 설계를 검토할 예정입니다.\n", "다음 주에 설계를 검토했습니다.\n"),  # guard-status: 예정 -> done
+        ("다음 주에 운영 환경에 배포할 계획입니다.\n", "다음 주에 운영 환경에 배포했습니다.\n"),
+        ("로그에서 원인을 확인했습니다.\n", "로그에서 원인을 추정했습니다.\n"),  # the other way: 확인 -> 추정
+        ("어제 배포를 완료했습니다.\n", "어제 배포를 할 예정입니다.\n"),  # 완료 -> 예정
+    ]:
+        assert ko_lint.restore(before, after)[0] == before, before
+
+
+def test_hedges_and_obligations_count_in_their_common_forms():
+    for before, after in [
+        ("로그 유실이 줄어들 것으로 예상됩니다.\n", "로그 유실이 줄어듭니다.\n"),
+        ("이 방식이 더 적합하다고 판단됩니다.\n", "이 방식이 더 적합합니다.\n"),
+        ("캐시 설정이 원인으로 보입니다.\n", "캐시 설정이 원인입니다.\n"),
+        ("배포 전에 추가 검증이 필요합니다.\n", "배포 전에 추가로 검증했습니다.\n"),
+        ("재시도하면 요청이 실패할 수도 있습니다.\n", "재시도하면 요청이 실패합니다.\n"),
+    ]:
+        assert ko_lint.restore(before, after)[0] == before, before
+    assert ko_lint.marker_diff("예상 시간과 판단 기준을 적었습니다.", "시간과 기준을 적었습니다.") == ""  # nouns
+    assert ko_lint.marker_diff("필요한 경우에만 다시 시도합니다.", "그럴 때만 다시 시도합니다.") == ""  # a condition
+
+
+def test_alignment_table_holds_only_the_band():
+    n = 400
+    b = [(i, 0, 0, "%d번 항목의 해당 값을 점검했습니다." % i) for i in range(n)]
+    a = [(i, 0, 0, "%d번 항목의 이 값을 점검했습니다." % i) for i in range(n)]
+    w = ko_lint.band(n, n)
+    score, _ = ko_lint.align_table(b, a)
+    assert w and sum(len(row) for row in score) <= (n + 1) * (2 * w + 1)  # not (n + 1) ** 2 cells
+    assert [(len(x), len(y)) for x, y in ko_lint.align(b, a)] == [(1, 1)] * n
+
+
+def test_restore_short_and_templated_sentences():
+    # idf weighting would call these pairs unlike: the shared ending or template weighs almost nothing
+    text, items = ko_lint.restore("캐시를 비웠습니다.\n재현하지 않았습니다.\n", "캐시를 비웠습니다.\n재현했습니다.\n")
+    assert text == "캐시를 비웠습니다.\n재현하지 않았습니다.\n" and len(items) == 1
+    before = ["%d번 모듈의 해당 설정 값을 점검했습니다." % i for i in range(60)]
+    after = [s.replace("해당", "이") for s in before]
+    before[10], after[10] = "10번 모듈의 해당 설정 값은 점검하지 않았습니다.", "10번 모듈의 이 설정 값을 점검했습니다."
+    text, items = ko_lint.restore("\n".join(before) + "\n", "\n".join(after) + "\n")
+    assert [i["original"] for i in items] == [before[10]]
+    # a different number means a different sentence, or a changed fact: report, do not restore
+    assert ko_lint.restore("10번 모듈은 점검하지 않았습니다.\n", "11번 모듈은 점검했습니다.\n")[1] == []
+
+
+def test_a_long_run_of_changed_sentences_is_still_paired_one_by_one():
+    before = ["%d번 모듈의 해당 설정 값을 점검했습니다." % i for i in range(120)]
+    after = [s.replace("해당", "이") for s in before]
+    before[10], after[10] = "10번 모듈의 해당 설정 값은 점검하지 않았습니다.", "10번 모듈의 이 설정 값을 점검했습니다."
+    before[90], after[90] = "90번 모듈의 해당 설정 값을 점검했습니다.", "90번 모듈의 이 설정 값은 점검하지 않았습니다."
+    groups = ko_lint.marker_groups("\n".join(before), "\n".join(after))
+    assert [(g["line"], g["sure"]) for g in groups] == [(11, True), (91, False)]  # the loss is restored, the gain reported
+
+
+def test_restore_keeps_the_layout_of_the_correction():
+    before = "- 1차 시험은 통과하지 못했습니다.\n- 2차 시험은 다음 주에 진행할 예정입니다.\n"
+    after = "- 1차 시험은 통과했습니다.\n- 2차 시험은 다음 주에 할 예정입니다.\n"
+    text, items = ko_lint.restore(before, after)
+    assert text == "- 1차 시험은 통과하지 못했습니다.\n- 2차 시험은 다음 주에 할 예정입니다.\n" and len(items) == 1
 
 
 def test_split_pair_input():

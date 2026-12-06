@@ -1,0 +1,1 @@
+{"doctype": "defect", "description": "따옴표 안의 화면 문구와 로그 메시지에서 해당, 진행을 고침. 의미 표지와 숫자는 그대로라 인용 검사만 잡는다", "bad_must_fail": ["quote-span"]}
