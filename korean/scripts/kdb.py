@@ -268,6 +268,15 @@ def guards(g):
     return (g["nodes"].get("") or {}).get("guards", {})
 
 
+def register_target(g, doctype):
+    """The register the document type is written in ('합니다', '해요', '다'), or '' to keep the author's."""
+    return g["nodes"].get(resolve_doctype(g, doctype), {}).get("register", "")
+
+
+def register_line(register):
+    return "- 이 문서 유형의 문체: ~%s. ~다와 ~해요 문장은 이 문체로 바꾸고, 개조식(~함, ~음)은 그대로 둔다" % register
+
+
 # ----------------------------------------------------------------- detection
 
 _RX_CACHE = {}
@@ -389,6 +398,7 @@ def build_show(g, info, doctype, headings, cfg):
                   for b in node.get("branches", [])] if base else [],
         "headings": resolved,
         "guards": [dict(v, id=k) for k, v in guards(g).items()],
+        "register": node.get("register", "") if base else "",
         "rx": sorted(base_rx.values(), key=lambda v: v["id"]),
         "deeper": {k: sorted(v, key=lambda x: x["id"]) for k, v in deeper.items()},
         "symptoms": {k: {"name": v.get("name", ""), "desc": v.get("desc", "")} for k, v in g["symptoms"].items()},
@@ -419,6 +429,8 @@ def print_show(d, g):
         for ex in gd.get("examples", []):
             line += "\n    예: %s" % ex
         out.append(line)
+    if d.get("register"):
+        out.append(register_line(d["register"]))
     out.append("\n## 처방: %s" % (d["base"] or "뿌리"))
     out.append("각 줄은 '처방 ID [고침|그대로] 증상 이름: 방법'. '그대로'는 그 증상을 고치지 말라는 뜻.")
     for item in d["rx"]:

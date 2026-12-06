@@ -14,7 +14,8 @@ lines is locked by the guards, so no word or symptom is reported there.
     error  banned words, the user's personal rules, and under --pair a changed number, ASCII
            token, backtick span, quoted text, code block, or (commit messages) prefix or trailer
     warn   a symptom whose prescription says 고침 (or that has no prescription yet), long
-           sentences and bullets, mixed registers, and under --pair the numbered meaning-marker
+           sentences and bullets, mixed registers, a ~다 or ~해요 sentence in a document type that
+           sets its register (PR 설명은 ~합니다), and under --pair the numbered meaning-marker
            candidates (below), a changed register or layout, symptoms the correction introduced, and
            a correction that rewrote 30% or more of a longer text
     keep   a symptom whose prescription at this branch says 그대로: leave the text as it is
@@ -493,27 +494,33 @@ def marker_message(n, gr):
     return "%s%s\n    original:  %s\n    corrected: %s" % (head, where, _show(gr["b"]), _show(gr["a"]))
 
 
+def sentence_register(s):
+    """'합니다', '해요', '개조' (~함, ~음), '다' or '' for one sentence, read past closing quotes,
+    brackets, bold and the final mark. A noun in 요 (필요, 중요, 개요) is not ~해요."""
+    s = strip_inline(s).rstrip("\"')]」』”’.!? ")
+    if not s or not HANGUL.match(s[-1]):
+        return ""
+    if re.search(r"(니다|니까|세요|십시오)$", s):
+        return "합니다"
+    if re.search(r"(?<![필중주개수])요$|죠$", s):
+        return "해요"
+    if s.endswith("다"):
+        return "다"
+    if (ord(s[-1]) - 0xAC00) % 28 == 16:  # final consonant ㅁ: ~함, ~음, ~임
+        return "개조"
+    return ""
+
+
+def register_sentences(text):
+    """[(line index, sentence, register)] of the prose sentences outside code, headings and '>' quote
+    lines (someone else's words, not the author's register), never cut inside quotes."""
+    lines = text.splitlines()
+    return [(i, s, sentence_register(s)) for i, _, _, s in sentence_units(text) if not HEADING.match(lines[i])]
+
+
 def register_of(text):
     """Majority sentence ending of the prose: '합니다', '해요', '개조' (~함, ~음), '다' or ''."""
-    votes = Counter()
-    lines = text.splitlines()
-    qs = quote_lines(lines)  # someone else's words, not the author's register
-    for i, line in enumerate(lines):
-        line = strip_inline(BULLET.sub(r"\1", line)).rstrip("\"')]」』”’ ")
-        if i in qs or FENCE.match(line) or HEADING.match(line) or not HANGUL.search(line):
-            continue
-        for s in re.split(r"(?<=[.!?])\s+", line):
-            s = s.rstrip(".!? ")
-            if not s or not HANGUL.match(s[-1]):
-                continue
-            if re.search(r"(니다|니까|세요|십시오)$", s):
-                votes["합니다"] += 1
-            elif re.search(r"[요죠]$", s):
-                votes["해요"] += 1
-            elif s.endswith("다"):
-                votes["다"] += 1
-            elif (ord(s[-1]) - 0xAC00) % 28 == 16:  # final consonant ㅁ: ~함, ~음, ~임
-                votes["개조"] += 1
+    votes = Counter(r for _, _, r in register_sentences(text) if r)
     return votes.most_common(1)[0][0] if votes else ""
 
 
@@ -582,9 +589,17 @@ def pair_checks(before, after, g, doctype=""):
     if shape(b_lines) != shape(a_lines):
         out.append(("warn", "layout", None, "headings, bullets or table rows were added or removed (%s -> %s): "
                     "keep the layout" % ("/".join(map(str, shape(b_lines))), "/".join(map(str, shape(a_lines))))))
+    # the author's register stays, unless the document type sets one (PR 설명은 ~합니다): then ~다 and ~해요
+    # move to it, and 개조식 (~함, ~음) still stays
     rb, ra = register_of("\n".join(b_lines)), register_of("\n".join(a_lines))
-    if rb and ra and rb != ra:
+    target = kdb.register_target(g, doctype)
+    if rb and ra and rb != ra and not (ra == target and rb != "개조"):
         out.append(("warn", "register-changed", None, "the register moved from ~%s to ~%s: keep the author's" % (rb, ra)))
+    elif target:
+        nb, na = (sum(1 for x in register_sentences(t) if x[2] == "개조") for t in (before, after))
+        if na < nb:
+            out.append(("warn", "register-changed", None, "개조식 (~함, ~음) sentences went from %d to %d: the document "
+                        "type's ~%s applies to ~다 and ~해요 only, so leave 개조식 as it is" % (nb, na, target)))
 
     # sentence pair by sentence pair, so a loss in one sentence cannot hide behind a gain in another. Every
     # candidate is shown, however many: each one needs a decision.
@@ -759,7 +774,17 @@ def lint(source, g, doctype="", before=None, heading="", learned=None, top=60, n
             stats["long_sentences"] += 1
             add_symptom(long_sym, no, trail, s[:30] + "...", "%d자" % len(s))
     stats["plain"], stats["polite"] = len(plain), len(polite)
-    if plain and polite:
+    target = kdb.register_target(g, doctype)
+    if target:
+        # the document type sets the register: every ~다 and ~해요 sentence moves to it, 개조식 stays
+        for i, s, reg in register_sentences(source):
+            if i + 1 in trail_at and reg and reg not in (target, "개조"):
+                stats["off_register"] += 1
+                end = re.findall(r"\S+", strip_inline(s))[-1].rstrip("\"')]」』”’.!? ")
+                add("warn", "register-target", i + 1, "'%s' ends in ~%s: this document type is written in ~%s "
+                    "(개조식 stays)" % (s if len(s) <= SHOW else s[:SHOW] + "...", reg, target),
+                    register=reg, target=target, match=end)
+    elif plain and polite:
         minority = polite if len(polite) < len(plain) else plain
         eg = "; ".join("line %s: %s..." % (n, s[:30]) for n, s in minority[:2])
         add("warn", "register-mixed", minority[0][0],
@@ -851,6 +876,8 @@ def guide_lines(r, d, g):
         for ex in gd.get("examples", []):
             line += "\n    예: %s" % ex
         out.append(line)
+    if d.get("register"):
+        out.append(kdb.register_line(d["register"]))
     hits = hit_prescriptions(r, g)
     if hits:
         out.append("\n## 걸린 증상의 처방 ([고침]은 이렇게 고치고, [그대로]는 두기)")

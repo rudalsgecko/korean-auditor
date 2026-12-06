@@ -18,6 +18,7 @@ Tree layout, every file in '- 키: 값' lines under a '# 제목':
     nodes/guard-<name>.md          locked meaning-preservation rule (root only): 방법, 예 (repeatable)
     nodes/<symptom>.md             prescription: 처방 (고침|그대로), 방법, AS-IS, TO-BE, 근거
     nodes/<branch>/.../_node.md    branch node; nodes/<branch>/<symptom>.md overrides that symptom below it
+                                   a document type's _node.md may set 문체: ~합니다 (or ~해요, ~다)
 
 compile_tree() takes {path: text}; read_dir() gives that for a folder.
 """
@@ -35,6 +36,7 @@ KV = re.compile(r"^\s*-\s*([^:：]+?)\s*[:：]\s*(.*)$")
 ACTIONS = ("고침", "그대로")
 BY = {"문서 유형": "doctype", "제목": "heading", "본문": "text"}
 KEEP_MARK = "(그대로)"
+REGISTERS = ("합니다", "해요", "다")  # a document type's 문체, named as ko_lint.register_of names it
 
 
 # ----------------------------------------------------------------- parsing
@@ -262,6 +264,13 @@ def compile_tree(files, commit="", now=None):
         if by not in BY:
             errs.append("%s: 판별 must be one of %s" % (path, ", ".join(BY)))
         node["by"] = BY.get(by, "heading")
+        register = first(pairs, "문체").lstrip("~ ")
+        if register and (not branch or "/" in branch):
+            errs.append("%s: 문체 belongs in a document type's _node.md" % path)
+        elif register and register not in REGISTERS:
+            errs.append("%s: 문체 must be one of %s" % (path, ", ".join("~" + r for r in REGISTERS)))
+        elif register:
+            node["register"] = register
         for v in every(pairs, "가지"):
             b = parse_branch(v)
             if not SLUG.match(b["slug"]):
@@ -326,6 +335,8 @@ def tree_md(g):
         head = "#" * min(depth + 2, 6)
         out.append("%s %s%s" % (head, node["name"], " (`%s`)" % path if path else ""))
         out.append("")
+        if node.get("register"):
+            out.extend(["문체: ~%s (~다와 ~해요 문장을 이 문체로, 개조식은 그대로)" % node["register"], ""])
         for sym in sorted(node.get("rx", {})):
             rx = node["rx"][sym]
             name = g["symptoms"].get(sym, {}).get("name", sym)

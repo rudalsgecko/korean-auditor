@@ -471,6 +471,33 @@ def test_register_of():
     assert ko_lint.register_of("- 로그 확인함\n- 원인 분석 중임") == "개조"
     assert ko_lint.register_of("로그를 확인했다. 원인은 캐시다.") == "다"
     assert ko_lint.register_of("확인했어요. 캐시 문제죠.") == "해요"
+    assert ko_lint.sentence_register("추가 검토 필요") == ""  # a noun in 요 is not ~해요
+    assert ko_lint.sentence_register("**확인했다**.") == "다"
+    assert ko_lint.register_of("```\n주석이다.\n```\n- 로그 확인함\n> 고객 원문이다.\n") == "개조"  # code and quotes are not the author's
+
+
+PLAIN_PR = ("## 변경 내용\n\nmerge 뒤 첫 실행에서 드러난 문제를 고친다. 지금 자동화는 멈춰 있고, 이 PR을 merge한 뒤 다시 켠다.\n\n"
+            "- 재시도 간격을 1초에서 5초로 늘림\n- 추가 검토 필요\n- 실패 로그에 요청 ID를 남겼어요.\n\n> 고객 원문: 자동화가 멈췄다.\n")
+
+
+def test_a_pr_moves_plain_sentences_to_hamnida_and_keeps_gaejosik(seed):
+    r = ko_lint.lint(PLAIN_PR, seed, "pr")
+    found = [(i["line"], i["register"], i["match"]) for i in r["warnings"] if i["kind"] == "register-target"]
+    assert found == [(3, "다", "고친다"), (3, "다", "켠다"), (7, "해요", "남겼어요")]
+    assert "register-mixed" not in kinds(r)
+    assert "register-target" not in kinds(ko_lint.lint(PLAIN_PR, seed, "doc"))  # elsewhere the author's register stays
+    d = kdb.build_show(seed, {}, "pr", [], {})
+    assert kdb.register_line("합니다") in ko_lint.guide_lines(r, d, seed)
+
+
+def test_the_pair_check_allows_only_the_document_types_register(seed):
+    hamnida = PLAIN_PR.replace("고친다.", "고칩니다.").replace("켠다.", "켭니다.").replace("남겼어요.", "남겼습니다.")
+    r = ko_lint.lint(hamnida, seed, "pr", before=PLAIN_PR)
+    assert not kinds(r) & {"register-changed", "register-target"}, r["warnings"]
+    r = ko_lint.lint(hamnida.replace("늘림", "늘렸습니다"), seed, "pr", before=PLAIN_PR)
+    assert [i["message"][:20] for i in r["warnings"] if i["kind"] == "register-changed"] == ["개조식 (~함, ~음) sentences"[:20]]
+    r = ko_lint.lint(hamnida, seed, "doc", before=PLAIN_PR)
+    assert "register-changed" in kinds(r)
 
 
 # ----------------------------------------------------------------- --guide

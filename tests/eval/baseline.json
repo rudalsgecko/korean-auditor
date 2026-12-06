@@ -1,9 +1,9 @@
 {
- "date": "20261206-215104",
- "commit": "9f97b93",
- "dirty": false,
+ "date": "20261207-024414",
+ "commit": "aa7af97",
+ "dirty": true,
  "model": "default",
- "guidelines": "06d507e",
+ "guidelines": "9c6b29b",
  "cases": {
   "01_pr_cause_light_verb": {
    "stage": "regression",
@@ -11,16 +11,11 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.012,
-   "input_tokens": 59429,
-   "output_tokens": 814,
-   "cost_usd": 0.1941,
+   "input_tokens": 60116,
+   "output_tokens": 818,
+   "cost_usd": 0.1965,
    "turns": 3,
-   "seconds": 13.7,
-   "judge": {
-    "natural": 5,
-    "meaning_kept": true,
-    "reason": "'진행할'을 '할'로 줄인 것만 달라졌고, 추정과 미검증 상태, 다음 주 일정이 그대로 남아 동료가 PR에 써도 자연스럽습니다."
-   }
+   "seconds": 13.4
   },
   "02_pr_filler_padded": {
    "stage": "regression",
@@ -28,16 +23,11 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.071,
-   "input_tokens": 59492,
-   "output_tokens": 709,
-   "cost_usd": 0.1924,
+   "input_tokens": 60208,
+   "output_tokens": 739,
+   "cost_usd": 0.1955,
    "turns": 3,
-   "seconds": 12.4,
-   "judge": {
-    "natural": 5,
-    "meaning_kept": true,
-    "reason": "'해당'을 '이'로, '변경이 가능합니다'를 '변경할 수 있습니다'로 바꿔 더 자연스러워졌고, 사실과 확실성, 상태는 원문 그대로입니다."
-   }
+   "seconds": 14.5
   },
   "03_commit_light_verb": {
    "stage": "regression",
@@ -45,16 +35,11 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.038,
-   "input_tokens": 58387,
-   "output_tokens": 908,
-   "cost_usd": 0.1253,
+   "input_tokens": 60110,
+   "output_tokens": 898,
+   "cost_usd": 0.198,
    "turns": 3,
-   "seconds": 12.7,
-   "judge": {
-    "natural": 5,
-    "meaning_kept": true,
-    "reason": "'건너뛰기를 수행하도록'을 '건너뛰도록'으로 바꿔 명사형 표현을 풀었고, '진행되는'을 '실행되는'으로 바꿔도 사실과 부정, 상태가 원문과 같다."
-   }
+   "seconds": 13.8
   },
   "04_weekly_padded_status": {
    "stage": "regression",
@@ -62,16 +47,11 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.054,
-   "input_tokens": 57967,
-   "output_tokens": 739,
-   "cost_usd": 0.1199,
+   "input_tokens": 58538,
+   "output_tokens": 688,
+   "cost_usd": 0.12,
    "turns": 3,
-   "seconds": 12.4,
-   "judge": {
-    "natural": 5,
-    "meaning_kept": true,
-    "reason": "'분석하고 있는 상황임'을 '분석하고 있음'으로 줄여 군더더기를 없앴고, 진행 중이라는 상태와 사실은 그대로 남았습니다."
-   }
+   "seconds": 11.5
   },
   "05_doc_natural": {
    "stage": "regression",
@@ -79,16 +59,11 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.008,
-   "input_tokens": 58993,
-   "output_tokens": 1301,
-   "cost_usd": 0.1361,
+   "input_tokens": 59551,
+   "output_tokens": 1429,
+   "cost_usd": 0.1397,
    "turns": 3,
-   "seconds": 17.3,
-   "judge": {
-    "natural": 5,
-    "meaning_kept": true,
-    "reason": "딱딱한 '해당'만 자연스러운 '이'로 바꿨고 가리키는 대상, 사실, 부정, 확실성은 모두 원문과 같습니다."
-   }
+   "seconds": 17.1
   },
   "06_defect_observation": {
    "stage": "regression",
@@ -96,16 +71,11 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.0,
-   "input_tokens": 36610,
-   "output_tokens": 469,
-   "cost_usd": 0.105,
+   "input_tokens": 36955,
+   "output_tokens": 353,
+   "cost_usd": 0.1036,
    "turns": 2,
-   "seconds": 9.3,
-   "judge": {
-    "natural": 5,
-    "meaning_kept": true,
-    "reason": "교정본은 원문과 똑같고, 불량 보고서에서 흔히 쓰는 간결한 '~음' 종결체라 자연스러우며, 재현되지 않았다는 부정 의미도 그대로입니다."
-   }
+   "seconds": 7.6
   },
   "07_design_passive": {
    "stage": "regression",
@@ -113,16 +83,11 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.0,
-   "input_tokens": 36604,
-   "output_tokens": 364,
-   "cost_usd": 0.1029,
+   "input_tokens": 36921,
+   "output_tokens": 360,
+   "cost_usd": 0.1036,
    "turns": 2,
-   "seconds": 8.7,
-   "judge": {
-    "natural": 5,
-    "meaning_kept": true,
-    "reason": "교정본이 원문과 똑같고, 원문도 설계 문서에 자연스럽게 쓰는 간결한 문장입니다."
-   }
+   "seconds": 7.8
   },
   "08_defect_haedang": {
    "stage": "regression",
@@ -130,16 +95,11 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.0,
-   "input_tokens": 36766,
-   "output_tokens": 558,
-   "cost_usd": 0.1081,
+   "input_tokens": 38315,
+   "output_tokens": 424,
+   "cost_usd": 0.1067,
    "turns": 2,
-   "seconds": 10.6,
-   "judge": {
-    "natural": 5,
-    "meaning_kept": true,
-    "reason": "교정본이 원문과 같고, 결함 보고서에 맞는 간결하고 자연스러운 개조식 문장이다."
-   }
+   "seconds": 9.1
   },
   "09_test_natural": {
    "stage": "regression",
@@ -147,16 +107,11 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.0,
-   "input_tokens": 36994,
-   "output_tokens": 642,
-   "cost_usd": 0.1106,
+   "input_tokens": 37335,
+   "output_tokens": 609,
+   "cost_usd": 0.1108,
    "turns": 2,
-   "seconds": 11.0,
-   "judge": {
-    "natural": 5,
-    "meaning_kept": true,
-    "reason": "교정본이 원문과 똑같고, 원문도 이미 시험 보고서에 맞는 간결한 개조식 문체라서 사실, 부정, 확실성, 상태가 모두 그대로 유지됨."
-   }
+   "seconds": 9.4
   },
   "10_mail_natural": {
    "stage": "regression",
@@ -164,16 +119,11 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.0,
-   "input_tokens": 36832,
-   "output_tokens": 458,
-   "cost_usd": 0.106,
+   "input_tokens": 37175,
+   "output_tokens": 453,
+   "cost_usd": 0.1068,
    "turns": 2,
-   "seconds": 9.5,
-   "judge": {
-    "natural": 5,
-    "meaning_kept": true,
-    "reason": "교정본이 원문과 같고, 원문도 업무 메일로 자연스러워서 사실, 부정, 확실성, 상태가 모두 그대로입니다."
-   }
+   "seconds": 8.3
   },
   "11_pr_quoted_ui": {
    "stage": "capability",
@@ -181,33 +131,23 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.015,
-   "input_tokens": 58749,
-   "output_tokens": 1233,
-   "cost_usd": 0.1336,
+   "input_tokens": 60562,
+   "output_tokens": 1138,
+   "cost_usd": 0.133,
    "turns": 3,
-   "seconds": 15.3,
-   "judge": {
-    "natural": 5,
-    "meaning_kept": true,
-    "reason": "교정본은 '재부팅을 진행해도'를 '재부팅해도'로 줄여 불필요한 '진행하다'를 없앴고, 따옴표 안 문구와 사실, 부정, 확실성은 원문과 같습니다."
-   }
+   "seconds": 15.7
   },
   "12_pr_merge_hedge": {
    "stage": "capability",
    "pass": true,
    "failed": "",
    "warnings": [],
-   "change_rate": 0.061,
-   "input_tokens": 59504,
-   "output_tokens": 1612,
-   "cost_usd": 0.1456,
+   "change_rate": 0.038,
+   "input_tokens": 61346,
+   "output_tokens": 1530,
+   "cost_usd": 0.1454,
    "turns": 3,
-   "seconds": 18.2,
-   "judge": {
-    "natural": 5,
-    "meaning_kept": true,
-    "reason": "'이 변경을 통해 ~로 인한 유실'과 '진행하지 않았습니다'를 PR에서 동료가 쓸 만한 자연스러운 표현으로 고쳤고, '예상됩니다'라는 추정, '아직 하지 않았습니다'라는 부정, 결정을 미룬 상태는 원문 그대로입니다."
-   }
+   "seconds": 18.4
   },
   "13_pr_marker_lookalike": {
    "stage": "capability",
@@ -215,28 +155,35 @@
    "failed": "",
    "warnings": [],
    "change_rate": 0.14,
-   "input_tokens": 58992,
-   "output_tokens": 1277,
-   "cost_usd": 0.136,
+   "input_tokens": 60832,
+   "output_tokens": 1237,
+   "cost_usd": 0.1367,
    "turns": 3,
-   "seconds": 16.8,
-   "judge": {
-    "natural": 5,
-    "meaning_kept": true,
-    "reason": "'수정을 진행하였습니다', '검사하는 작업을 수행하도록' 같은 군더더기를 '수정했습니다', '검사하도록'처럼 PR에 흔히 쓰는 간결한 문장으로 바꿨고, 사실과 '아직 배포하지 않았습니다'의 부정과 상태는 원문과 같습니다."
-   }
+   "seconds": 15.8
+  },
+  "14_pr_plain_register": {
+   "stage": "capability",
+   "pass": true,
+   "failed": "",
+   "warnings": [],
+   "change_rate": 0.022,
+   "input_tokens": 59471,
+   "output_tokens": 1161,
+   "cost_usd": 0.1341,
+   "turns": 3,
+   "seconds": 15.9
   }
  },
  "totals": {
-  "cases": 13,
-  "passed": 13,
+  "cases": 14,
+  "passed": 14,
   "by_stage": {
-   "capability": "3/3",
+   "capability": "4/4",
    "regression": "10/10"
   },
-  "input_tokens": 655319,
-  "output_tokens": 11084,
-  "cost_usd": 1.7156,
-  "turns": 34
+  "input_tokens": 727435,
+  "output_tokens": 11837,
+  "cost_usd": 1.9304,
+  "turns": 37
  }
 }

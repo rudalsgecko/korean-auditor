@@ -28,6 +28,7 @@ The scripts are in `${CLAUDE_PLUGIN_ROOT}/korean/scripts/`. Claude Code writes t
    - `지킬 것`: locked. No prescription may break these.
    - `[error]`: banned words and personal rules. Fix every one.
    - `[warn] symptom`: carries the prescription ID that governs that line, such as `purpose-frame`, or `defect/filler-noun` for a prescription that applies only in defect reports; `걸린 증상의 처방` gives that prescription in full with an example. Fix it as prescribed unless the pattern is legitimate where it stands (최악의 경우, 해당 LBA). A symptom marked `처방 없음` has no prescription yet: use your judgment and change it only when it clearly fails the colleague test.
+   - `[warn] register-target`: the document type sets the register (`이 문서 유형의 문체` under `지킬 것`; a PR description is written in ~합니다). Put every sentence it lists in that register and leave 개조식 (~함, ~음) as it is. A register the caller named wins over it.
    - `[keep]`: the tree says to leave this alone in this branch. Do not touch it.
    - `그 밖의 처방`: one line per prescription the checker found nothing for. A regex misses many cases, so apply these wherever the text shows the symptom. `[고침]` means fix it the way the line says; `[그대로]` means leave that symptom alone here even if it looks like a tic.
    - Where the tree says nothing, use the Keep and Fix rules below.

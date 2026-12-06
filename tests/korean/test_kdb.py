@@ -83,6 +83,26 @@ def test_guards_are_root_only(tree):
     assert not any(sym.startswith("guard-") for sym in kdb.effective(tree, "pr/change"))
 
 
+def test_a_document_type_may_set_its_register(seed):
+    import tree as tree_mod
+    assert kdb.register_target(seed, "pr") == "합니다" and kdb.register_target(seed, "PR 설명") == "합니다"
+    assert kdb.register_target(seed, "design") == "" and kdb.register_target(seed, "") == ""
+    assert "문체: ~합니다" in tree_mod.tree_md(seed)
+    assert kdb.build_show(seed, {}, "pr", [], {})["register"] == "합니다"
+    assert kdb.build_show(seed, {}, "design", [], {})["register"] == ""
+
+
+def test_only_a_document_type_sets_a_register(tree_dir):
+    import tree as tree_mod
+    pr = tree_dir / "nodes" / "pr" / "_node.md"
+    pr.write_text(pr.read_text(encoding="utf-8").replace("~합니다", "~합쇼"), encoding="utf-8")
+    change = tree_dir / "nodes" / "pr" / "change" / "_node.md"
+    change.write_text(change.read_text(encoding="utf-8") + "- 문체: ~다\n", encoding="utf-8")
+    _, errs = tree_mod.load_dir(str(tree_dir))
+    assert any("nodes/pr/_node.md: 문체 must be one of" in e for e in errs), errs
+    assert any("nodes/pr/change/_node.md: 문체 belongs in a document type" in e for e in errs), errs
+
+
 def test_detect_and_long_sentence(seed):
     assert kdb.has_symptom(seed, "purpose-frame", "문제를 해결하기 위한 것입니다")
     assert not kdb.has_symptom(seed, "purpose-frame", "문제를 해결합니다")
