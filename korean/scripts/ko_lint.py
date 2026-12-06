@@ -57,14 +57,15 @@ PAIR_MARK = "<<<AFTER>>>"
 RESTORE_MARK = "<<<RESTORED>>>"
 # Negation, modality, certainty and status words: a correction that changes them may change the
 # meaning. 못 is counted apart from 않: "하지 않았다" (chose not to) != "하지 못했다" (could not).
-# Short negation 안 counts only as a word of its own before another word (재현 안 됨, 안 했다) or glued
-# to 되 (안됨, 안돼), so that 안에서, 안정, 방안, 제안, 1안 and A안 do not. The other 안 (inside) also
-# stands alone before a noun (괄호 안 내용, 상자 안 물건); a regex cannot tell a noun from a verb, so the
-# nouns that commonly follow it are listed. None of them begins a verb. A noun that is not listed still
-# counts as a negation: a miss here would hide a flipped meaning, a false hit only keeps the author's words.
+# Short negation 안 counts only as a word of its own before another word (재현 안 됨, 안 했다) or glued to any
+# syllable of 되 or 돼 (안됩니다, 안된, 안될, 안돼, 안됐다), so that 안에서, 안정, 방안, 제안, 1안 and A안 do not. The other 안
+# (inside) also stands alone before a noun (괄호 안 내용, 상자 안 물건); a regex cannot tell a noun from a verb,
+# so the nouns that commonly follow it are listed. None of them begins a verb. A noun that is not listed
+# still counts as a negation: a miss here would hide a flipped meaning, a false hit only keeps the
+# author's words.
 INSIDE = ("내용|변수|코드|값|요소|항목|문자|글자|텍스트|데이터|파일|숫자|부분|영역|물건|공간|조건|표현식|객체|함수|메서드|"
           "주석|이름|인자|인수|매개변수|목록|배열|원소|노드|태그|속성|필드|버튼|메뉴|이미지|주소|경로|옵션|프로세스|스레드|쪽")
-NEGATION = re.compile(r"않|없|아니(?!라)|(?<![가-힣0-9A-Za-z])안(?=\s+(?!(?:%s))[가-힣]|[되돼됐됨])" % INSIDE)
+NEGATION = re.compile(r"않|없|아니(?!라)|(?<![가-힣0-9A-Za-z])안(?=\s+(?!(?:%s))[가-힣]|[돼-됗되-됳])" % INSIDE)
 MODALITY = re.compile(r"수(?:도|는|가)? ?(?:있|없)|가능(?!성)")
 # Hedges are counted in their predicate forms (것으로 예상, 판단됩니다, 원인으로 보입니다), as im-not-ai
 # does, so that the nouns 예상 시간 and 판단 기준 do not count.

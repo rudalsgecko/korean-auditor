@@ -231,6 +231,15 @@ def test_short_negation_an_counts_but_not_inside_other_words():
     assert ko_lint.restore("상자 안 물건을 꺼냈습니다.\n", "상자 속 물건을 꺼냈습니다.\n")[1] == []
 
 
+def test_glued_an_counts_before_every_form_of_doeda():
+    # 됩, 된, 될 are syllables of their own, not 되 followed by something (#13)
+    count = lambda s: ko_lint.meaning_markers(s)["부정(안, 않, 없, 아니)"]  # noqa: E731
+    glued = ("재현이 안됩니다.", "안된 이유", "안될 때가 있다.", "안돼요.", "안되는 경우", "안됐습니다.", "안됨.")
+    assert [count(s) for s in glued] == [1] * 7
+    text, items = ko_lint.restore("재현이 안됩니다.\n", "재현됩니다.\n")
+    assert text == "재현이 안됩니다.\n" and len(items) == 1
+
+
 def test_rewording_an_everyday_marker_word_does_not_put_the_sentence_back(seed):
     # 확인 or 완료 alone, 가능성 -> 수 있다, a noun 계획, a simile 듯이: the other fixes in the sentence stay
     for before, after in [
