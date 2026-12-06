@@ -5,8 +5,6 @@
     ko_lint.py FILE|- [--doctype pr] [--heading "변경 사항"] [--json] [--top N]
     ko_lint.py - --pair [--doctype pr]     original, a line '<<<AFTER>>>', then the corrected text
     ko_lint.py AFTER --before ORIGINAL     the same check on two files, for long texts
-    ... --restore | --restore-to PATH      with --pair or --before: put back the original sentence
-                                           wherever the correction lost a meaning marker
 
 The banned words and the symptom regexes come from the guideline tree in guidelines/,
 not from this script. Each finding names the prescription that governs it at the place where
@@ -16,30 +14,25 @@ lines is locked by the guards, so no word or symptom is reported there.
     error  banned words, the user's personal rules, and under --pair a changed number, ASCII
            token, backtick span, quoted text, code block, or (commit messages) prefix or trailer
     warn   a symptom whose prescription says 고침 (or that has no prescription yet), long
-           sentences and bullets, mixed registers, and under --pair changed negation, modality,
-           certainty or status words (sentence by sentence, original and correction side by side),
-           a changed register or layout, symptoms the correction introduced, and a correction that
-           rewrote 30% or more of a longer text
+           sentences and bullets, mixed registers, and under --pair the numbered meaning-marker
+           candidates (below), a changed register or layout, symptoms the correction introduced, and
+           a correction that rewrote 30% or more of a longer text
     keep   a symptom whose prescription at this branch says 그대로: leave the text as it is
 
---restore pairs the sentences of the original and the correction. Where a pair is sure (one
-sentence to one, similar, the same numbers and ASCII tokens, nothing dropped or added next to it)
-and the correction lost a class of marker (negation, 못, obligation, possibility, a hedge, 아직 or
-예정, from one or more to none; or 확인 turned into 추정, 완료 into 예정), the original sentence goes
-back. Rewording inside a class (가능성이 있다 -> 수 있다) and 확인 or 완료 said in another word are only
-reported, and so are pairs that are not sure. With --restore the restored text follows a line
-'<<<RESTORED>>>' at the end of the output; --restore-to PATH writes it there instead. The corrected
-file itself is fine as PATH: it is rewritten only when something was restored, and each line keeps
-its line ending and the file its BOM. The findings are those of the restored text.
+--pair pairs the sentences of the original and the correction, also where sentences were merged or
+split. Every pair whose meaning markers differ (negation, 못, obligation, possibility, a hedge, 예정
+or 아직 counted differently; 확인 or 완료 appearing or disappearing) is a numbered candidate, with the
+original and corrected sentences side by side. The script changes no text: a regex counts letters,
+not senses (잘못 holds 못, 함수가 있다 holds 수가 있), so whoever corrected the text decides each
+candidate: put the original sentence back, or keep the correction for a reason they can name.
 
 Exit code 1 when there are errors. Ported from check_report.py of the korean-report skill. The
 pair checks for code spans, commit prefix and trailers, register, over-editing and introduced
-symptoms, the sentence alignment and --restore follow epoko77-ai/im-not-ai (MIT, Copyright (c)
-2026 epoko77-ai); the quoted-text check follows choconyam/humanizer-ko (MIT, Copyright (c) 2025
-Siqi Chen).
+symptoms, and the sentence alignment follow epoko77-ai/im-not-ai (MIT, Copyright (c) 2026
+epoko77-ai); the quoted-text check follows choconyam/humanizer-ko (MIT, Copyright (c) 2025 Siqi
+Chen).
 """
 import argparse
-import codecs
 import difflib
 import json
 import math
@@ -54,41 +47,38 @@ import kdb  # noqa: E402
 LONG_BULLET = 120  # characters, about two lines
 WORDS_MIN_LINES = 20  # below this the word list mostly repeats the text back
 PAIR_MARK = "<<<AFTER>>>"
-RESTORE_MARK = "<<<RESTORED>>>"
-# Negation, modality, certainty and status words: a correction that changes them may change the
-# meaning. 못 is counted apart from 않: "하지 않았다" (chose not to) != "하지 못했다" (could not).
+# Meaning markers: words whose change may change what a sentence claims. They are counted by class,
+# and words that say the same count as one class, so rewording inside a class is no change (가능성이
+# 있다 -> 수 있다, 것 같다 -> 추정된다, 계획입니다 -> 예정입니다). The classes follow the guards: negation and
+# 못 (guard-negation: "하지 않았다" chose not to, "하지 못했다" could not), obligation, possibility and hedges
+# (guard-certainty), 예정 and 아직 (guard-status), and 확인 and 완료, which may not trade places with 추정 and
+# 예정. A regex counts letters, not senses, so a changed count only nominates a sentence pair; the agent
+# decides whether the meaning changed, and the script never rewrites text on it. A wider net costs one
+# more pair to judge; a hole hides a flipped meaning.
+CLASSES = ("부정", "못", "당위", "가능", "추정", "예정", "아직", "확인", "완료")
+# 확인 and 완료 are everyday words: one fewer is usually a repeated word dropped. They nominate a pair
+# only when they appear or disappear. 확인 -> 추정 and 완료 -> 예정 also show in 추정 and 예정.
+EVERYDAY = ("확인", "완료")
 # Short negation 안 counts only as a word of its own before another word (재현 안 됨, 안 했다) or glued to any
 # syllable of 되 or 돼 (안됩니다, 안된, 안될, 안돼, 안됐다), so that 안에서, 안정, 방안, 제안, 1안 and A안 do not. The other 안
 # (inside) also stands alone before a noun (괄호 안 내용, 상자 안 물건); a regex cannot tell a noun from a verb,
-# so the nouns that commonly follow it are listed. None of them begins a verb. A noun that is not listed
-# still counts as a negation: a miss here would hide a flipped meaning, a false hit only keeps the
-# author's words.
-# 없애다 (remove: 없애고, 없앤, 없앴다) is a verb of its own, not a negation.
+# so the nouns that commonly follow it are listed. None of them begins a verb.
+# 없애다 (remove: 없애고, 없앤, 없앴다) is a verb of its own, not a negation. 불가능 is one, so that 가능 -> 불가능
+# shows and 불가능 -> 할 수 없다 does not.
 INSIDE = ("내용|변수|코드|값|요소|항목|문자|글자|텍스트|데이터|파일|숫자|부분|영역|물건|공간|조건|표현식|객체|함수|메서드|"
           "주석|이름|인자|인수|매개변수|목록|배열|원소|노드|태그|속성|필드|버튼|메뉴|이미지|주소|경로|옵션|프로세스|스레드|쪽")
-NEGATION = re.compile(r"않|없(?![애앤앨앴앰앱])|아니(?!라)|(?<![가-힣0-9A-Za-z])안(?=\s+(?!(?:%s))[가-힣]|[돼-됗되-됳])" % INSIDE)
-MODALITY = re.compile(r"수(?:도|는|가)? ?(?:있|없)|가능(?!성)")
+NEGATION = re.compile(r"않|없(?![애앤앨앴앰앱])|아니(?!라)|불(?=가능)"
+                      r"|(?<![가-힣0-9A-Za-z])안(?=\s+(?!(?:%s))[가-힣]|[돼-됗되-됳])" % INSIDE)
+MODALITY = re.compile(r"수(?:도|는|가)? ?(?:있|없)|가능")  # 가능성 too: 가능성이 있다 -> 수 있다 is the same claim
 # Hedges are counted in their predicate forms (것으로 예상, 판단됩니다, 원인으로 보입니다), as im-not-ai
-# does, so that the nouns 예상 시간 and 판단 기준 do not count.
-CERTAINTY = re.compile(r"추정|확인|가능성|아직|아마|확실|것으로 보|듯|것 같|예정|완료|계획"
-                       r"|것으로 (?:예상|판단|전망|추측|알려)|(?:예상|판단|전망|추측)(?:된다|됩니다|됨)"
-                       r"|으?로 보(?:인다|입니다|임)")
+# does, so that the nouns 예상 시간 and 판단 기준 do not count, and neither does the simile 듯이.
+HEDGE = re.compile(r"추정|아마|듯(?!이)|것 같|것으로 (?:보|예상|판단|전망|추측|알려)|(?:예상|판단|전망|추측)(?:된다|됩니다|됨)"
+                   r"|으?로 보(?:인다|입니다|임)")
+PLANNED = re.compile(r"예정|계획(?=입니다|이다|임|이며|이고|이었|이라|인데)")  # 배포 계획을 세웠다 is a noun
 # Obligation: 해야 한다, 필요가 있다, 필요합니다. 분야 and 시야 are nouns, not ~야 하다; 필요한 경우 is a
 # condition, not an obligation.
 DEONTIC = re.compile(r"(?<![분시])야\s?(?:한다|합니다|함|해요|하며|하므로|하지만|하는|할|했)|야만|필요가 있"
                      r"|필요(?:하|합|해|했|함(?![가-힣]))")
-NEG_KEY, CAN_KEY, MUST_KEY = "부정(안, 않, 없, 아니)", "할 수 있다, 가능", "당위(해야, 필요)"
-# For --restore, words that say the same count as one class, so rewording inside a class is no loss
-# (가능성이 있다 -> 수 있다, 것 같다 -> 추정된다, 계획입니다 -> 예정입니다). The classes follow the guards:
-# negation, 못, obligation, possibility and hedges may not disappear (guard-negation, guard-certainty),
-# and 예정 may not become done (guard-status). 확인, 확실 and 완료 are everyday words whose loss alone is
-# often plain rewording (확인했다 -> 점검했다, 완료했다 -> 마쳤다); they put the sentence back only when
-# the opposite arrives with the loss (확인 -> 추정, 완료 -> 예정), which is the swap the guards forbid.
-HEDGE = re.compile(r"추정|아마|듯(?!이)|것 같|것으로 (?:보|예상|판단|전망|추측|알려)|(?:예상|판단|전망|추측)(?:된다|됩니다|됨)"
-                   r"|으?로 보(?:인다|입니다|임)")
-PLANNED = re.compile(r"예정|계획(?=입니다|이다|임|이며|이고|이었|이라|인데)")  # 배포 계획을 세웠다 is a noun
-STRONG = ("부정", "못", "당위", "가능", "추정", "예정", "아직")
-SWAP = {"확인": "추정", "완료": "예정"}
 CODE_SPAN = re.compile(r"`[^`\n]+`")
 COMMIT_PREFIX = re.compile(r"^[A-Za-z]+(?:\([^)\n]*\))?!?:")
 COMMIT_TRAILER = re.compile(r"^(?:Co-authored-by|Signed-off-by|Reviewed-by|Reported-by|Tested-by|Acked-by|Closes|Fixes|"
@@ -133,12 +123,12 @@ SENT_END = re.compile(r"(?<=[.!?])\s+")
 GAP = -0.4
 MERGE_COST = 0.1  # per sentence joined
 MAX_JOIN = 3  # sentences merged into one, or one split into
-# A one-to-one pair is sure enough to restore when its plain (unweighted) Dice similarity reaches this
-# and its numbers and ASCII tokens are the same (10번 is not 11번). Below, it may be an alignment
-# artefact: report, do not restore. Upstream measured 0.48 for a light correction, 0 for unrelated text.
+# A one-to-one pair is taken for one sentence and its rewrite when its plain (unweighted) Dice similarity
+# reaches this and its numbers and ASCII tokens are the same (10번 is not 11번). Below, it may be an
+# alignment artefact, and the candidate says so. Upstream measured 0.48 for a light correction, 0 for
+# unrelated text.
 MIN_PAIR_SIM = 0.35
 ALIGN_MAX = 10000  # cells of the alignment table for one changed region; beyond it only a band is filled
-MAX_MARKER_WARNINGS = 20
 SHOW = 150  # characters of a sentence shown in a warning
 
 
@@ -147,39 +137,19 @@ def strip_inline(text):
     return text.replace("**", "").replace("__", "").replace("`", "").strip()
 
 
-def meaning_markers(text):
-    """Certainty and status words one by one; negation, modality and obligation as groups
-    (가능 -> 수 있 is fine)."""
-    counts = Counter(CERTAINTY.findall(text))
-    counts[NEG_KEY] = len(NEGATION.findall(text))
-    counts["못"] = text.count("못")
-    counts[CAN_KEY] = len(MODALITY.findall(text))
-    counts[MUST_KEY] = len(DEONTIC.findall(text))
-    return counts
-
-
-def marker_diff(before, after):
-    """'부정 1->0, 예정 1->0' or ''."""
-    old_m, new_m = meaning_markers(before), meaning_markers(after)
-    keys = [k for k in sorted(set(old_m) | set(new_m)) if old_m[k] != new_m[k]]
-    return ", ".join("%s %d->%d" % (k, old_m[k], new_m[k]) for k in keys)
-
-
 def marker_classes(text):
-    """Marker counts by class, for --restore: words that say the same are counted together."""
-    m = meaning_markers(text)
-    return {"부정": m[NEG_KEY], "못": m["못"], "당위": m[MUST_KEY], "가능": m[CAN_KEY] + m["가능성"],
-            "추정": len(HEDGE.findall(text)), "예정": len(PLANNED.findall(text)), "아직": m["아직"],
-            "확인": m["확인"] + m["확실"], "완료": m["완료"]}
+    """Meaning-marker counts by class (CLASSES): words that say the same are counted together."""
+    return {"부정": len(NEGATION.findall(text)), "못": text.count("못"), "당위": len(DEONTIC.findall(text)),
+            "가능": len(MODALITY.findall(text)), "추정": len(HEDGE.findall(text)), "예정": len(PLANNED.findall(text)),
+            "아직": text.count("아직"), "확인": len(re.findall(r"확인|확실", text)), "완료": text.count("완료")}
 
 
-def lost_markers(before, after):
-    """Classes the original has and the correction has none of: the losses that put a sentence back.
-    Fewer of a repeated word (확인 2->1), a new word, or rewording inside a class is not a loss. 확인 and
-    완료 count only when the opposite arrives with the loss ('확인 -> 추정', '완료 -> 예정')."""
+def marker_change(before, after):
+    """'부정 1->0, 못 0->1' or '': the classes whose count differs (확인 and 완료 only when they appear or
+    disappear)."""
     old, new = marker_classes(before), marker_classes(after)
-    lost = [k for k in STRONG if old[k] and not new[k]]
-    return lost + ["%s -> %s" % (k, o) for k, o in SWAP.items() if old[k] and not new[k] and new[o] > old[o]]
+    keys = [k for k in CLASSES if old[k] != new[k] and (k not in EVERYDAY or not old[k] or not new[k])]
+    return ", ".join("%s %d->%d" % (k, old[k], new[k]) for k in keys)
 
 
 # ----------------------------------------------------------------- locked text
@@ -364,10 +334,10 @@ def align(bs, as_, idf=None):
 
 
 def marker_groups(before, after):
-    """Sentence groups whose negation, modality, obligation, certainty or status words differ, in the
-    order of the correction. Sentences that did not change anchor the alignment, so only the runs
-    between them are paired. Each group: {'b', 'a' (units), 'line' (1-based line in the correction or
-    None), 'b_line', 'diff', 'lost', 'why', 'sure'}; 'sure' means put the original sentence back."""
+    """Sentence groups whose meaning markers differ, in the order of the correction: the candidates the
+    agent decides on. Sentences that did not change anchor the alignment, so only the runs between them
+    are paired. Each group: {'b', 'a' (units), 'line' (1-based line in the correction or None), 'b_line',
+    'change', 'why'}; 'why' names what makes the pair less than one sentence and its rewrite, or is ''."""
     bu, au = sentence_units(before), sentence_units(after)
     sm = difflib.SequenceMatcher(None, [u[3].strip() for u in bu], [u[3].strip() for u in au], autojunk=False)
     idf = idf_of([u[3] for u in bu + au])
@@ -378,10 +348,9 @@ def marker_groups(before, after):
         pairs = align(bu[i1:i2], au[j1:j2], idf)
         for k, (bs, as_) in enumerate(pairs):
             bt, at = " ".join(u[3] for u in bs), " ".join(u[3] for u in as_)
-            diff = marker_diff(bt, at)
-            if not diff:
+            change = marker_change(bt, at)
+            if not change:
                 continue
-            lost = lost_markers(bt, at)
             if not as_:
                 why = "dropped"
             elif not bs:
@@ -397,8 +366,7 @@ def marker_groups(before, after):
             else:
                 why = ""
             out.append({"b": bs, "a": as_, "line": as_[0][0] + 1 if as_ else None,
-                        "b_line": bs[0][0] + 1 if bs else None, "diff": diff, "lost": lost, "why": why,
-                        "sure": bool(lost) and not why})
+                        "b_line": bs[0][0] + 1 if bs else None, "change": change, "why": why})
     return out
 
 
@@ -412,46 +380,28 @@ WHY = {
 }
 
 
+def _joined(units):
+    return " ".join(u[3].strip() for u in units)
+
+
 def _show(units):
-    s = " ".join(u[3].strip() for u in units) or "(none)"
+    s = _joined(units) or "(none)"
     return s if len(s) <= SHOW else s[:SHOW] + "..."
 
 
-def marker_message(gr):
-    """The warning for one group: what changed, why it was not settled, what to do, and the original and
-    corrected sentences side by side."""
-    if gr["sure"]:
-        todo = "Put the original sentence back (--restore does it)."
-    elif gr["why"] == "dropped":
-        todo = "Put the sentence back unless a prescription told you to drop it."
+def marker_message(n, gr):
+    """Candidate n: what changed, what makes the pair less than one sentence, the two choices, and the
+    original and corrected sentences side by side."""
+    if gr["why"] == "dropped":
+        todo = "Decide: 되돌림 (put the sentence back), or 그대로 only where a prescription told you to drop it."
     elif gr["why"] == "added":
-        todo = "Make sure the sentence does not claim what the original does not."
-    elif gr["lost"]:
-        todo = "Make sure every original sentence keeps its marker; if not, put the original sentences back."
+        todo = "Decide: 되돌림 (delete the sentence), or 그대로 if it claims nothing the original does not."
     else:
-        todo = "Make sure the meaning stayed the same."
-    head = "%s%s. %s" % (gr["diff"], "; " + WHY[gr["why"]] if gr["why"] else "", todo)
+        todo = ("Decide: 되돌림 if the meaning changed (take the original sentence%s and redo your other fixes in it), "
+                "그대로 if not (say why in one line)." % ("s" if len(gr["b"]) > 1 else ""))
+    head = "#%d %s%s. %s" % (n, gr["change"], "; " + WHY[gr["why"]] if gr["why"] else "", todo)
     where = " (original line %s)" % gr["b_line"] if gr["b_line"] and not gr["a"] else ""
     return "%s%s\n    original:  %s\n    corrected: %s" % (head, where, _show(gr["b"]), _show(gr["a"]))
-
-
-def restore(before, after):
-    """Put back the original sentence wherever a sure pair lost a meaning marker: meaning comes before
-    removing a tic. Returns (restored text, [{'line', 'markers', 'original', 'corrected'}])."""
-    lines = after.splitlines(keepends=True)
-    edits, items = {}, []
-    for gr in marker_groups(before, after):
-        if not gr["sure"]:
-            continue
-        (i, s, e, text), orig = gr["a"][0], gr["b"][0][3]
-        edits.setdefault(i, []).append((s, e, orig))
-        items.append({"line": i + 1, "markers": gr["diff"], "original": orig.strip(), "corrected": text.strip()})
-    for i, es in edits.items():
-        line = lines[i]
-        for s, e, orig in sorted(es, reverse=True):
-            line = line[:s] + orig + line[e:]
-        lines[i] = line
-    return "".join(lines), items
 
 
 def register_of(text):
@@ -504,7 +454,7 @@ def code_blocks(text):
 
 
 def pair_checks(before, after, g, doctype=""):
-    """Compare a correction with its original. Returns ([(severity, kind, line, message)], stats).
+    """Compare a correction with its original. Returns ([(severity, kind, line, message[, fields])], stats).
     Beyond numbers and tokens: code spans and blocks, quoted text, commit prefix and trailers,
     layout, register, meaning markers sentence pair by sentence pair, symptoms the correction
     introduced, and how much of the text changed."""
@@ -547,14 +497,12 @@ def pair_checks(before, after, g, doctype=""):
     if rb and ra and rb != ra:
         out.append(("warn", "register-changed", None, "the register moved from ~%s to ~%s: keep the author's" % (rb, ra)))
 
-    # sentence pair by sentence pair, so a loss in one sentence cannot hide behind a gain in another
-    groups = marker_groups(before, after)
-    for n, gr in enumerate(groups):
-        if n == MAX_MARKER_WARNINGS:
-            out.append(("warn", "meaning-marker", None, "%d more sentence pairs changed negation, modality, certainty "
-                        "or status words: compare them with the original yourself" % (len(groups) - n)))
-            break
-        out.append(("warn", "meaning-marker", gr["line"], marker_message(gr)))
+    # sentence pair by sentence pair, so a loss in one sentence cannot hide behind a gain in another. Every
+    # candidate is shown, however many: each one needs a decision.
+    for n, gr in enumerate(marker_groups(before, after), 1):
+        out.append(("warn", "meaning-marker", gr["line"], marker_message(n, gr),
+                    {"candidate": n, "change": gr["change"], "why": gr["why"], "original_line": gr["b_line"],
+                     "original": _joined(gr["b"]), "corrected": _joined(gr["a"])}))
 
     b_text, a_text = "\n".join(b_lines), "\n".join(a_lines)
     grew = []
@@ -726,8 +674,8 @@ def lint(source, g, doctype="", before=None, heading="", learned=None, top=60, n
 
     if before is not None:
         found, pstats = pair_checks(before, source, g, doctype)
-        for sev, kind, no, msg in found:
-            add(sev, kind, no, msg)
+        for sev, kind, no, msg, *fields in found:
+            add(sev, kind, no, msg, **(fields[0] if fields else {}))
         stats.update(pstats)
 
     words, pairs = Counter(), Counter()
@@ -751,31 +699,6 @@ def lint(source, g, doctype="", before=None, heading="", learned=None, top=60, n
         "errors": errors, "warnings": warnings, "kept": kept, "stats": dict(stats),
         "vocab": {"words": words.most_common(top), "pairs": [p for p in pairs.most_common(top // 2) if p[1] > 1]},
     }
-
-
-def write_like(path, text, like=None):
-    """Write text to path in UTF-8 with the BOM and, line by line, the line endings of the file already
-    at path (or of the file `like` when path is new). The text was read with universal newlines, and
-    restoring changes sentences inside lines, never the number of lines, so line N keeps the ending
-    it had: a file that mixes CRLF and LF stays mixed."""
-    ref = path if os.path.exists(path) else like
-    raw = b""
-    if ref and ref != "-" and os.path.isfile(ref):
-        with open(ref, "rb") as f:
-            raw = f.read()
-    seps = re.findall(r"\r\n|\r|\n", raw.decode("utf-8", errors="replace"))
-    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    if len(seps) != len(lines) - 1:  # not the same lines after all: the file's most common ending for every line
-        seps = [Counter(seps).most_common(1)[0][0] if seps else "\n"] * (len(lines) - 1)
-    data = "".join(x + y for x, y in zip(lines, seps + [""])).encode("utf-8")
-    if raw.startswith(codecs.BOM_UTF8):
-        data = codecs.BOM_UTF8 + data
-    with open(path, "wb") as f:
-        f.write(data)
-
-
-def same_file(a, b):
-    return os.path.exists(a) and os.path.exists(b) and os.path.samefile(a, b)
 
 
 def split_pair(source):
@@ -868,17 +791,11 @@ def main(argv=None):
                          "the rest one line each), so one call replaces kdb.py show")
     ap.add_argument("--words", action="store_true",
                     help="print the word frequency list even for a short text (always printed from %d lines)" % WORDS_MIN_LINES)
-    ap.add_argument("--restore", action="store_true",
-                    help="with --pair or --before: put back the original sentence wherever a sure sentence pair lost a "
-                         "meaning marker, check the restored text, and print it after a line %s at the end" % RESTORE_MARK)
-    ap.add_argument("--restore-to", metavar="PATH",
-                    help="like --restore, but write the restored text to PATH instead of printing it (the corrected file "
-                         "itself is fine: its line endings and BOM are kept)")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--top", type=int, default=40)
     a = ap.parse_args(argv)
     if a.file == "-":
-        # the same universal newlines a file gets, or CRLF input would print back as \r\r\n on Windows
+        # the same universal newlines a file gets, so a CR never ends up inside a sentence or a quote
         source = sys.stdin.buffer.read().decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
     else:
         with open(a.file, encoding="utf-8-sig") as f:
@@ -891,24 +808,10 @@ def main(argv=None):
         before, source = split_pair(source)
         if before is None:
             sys.exit("--pair: no line '%s' between the original and the corrected text" % PAIR_MARK)
-    restoring, restored = a.restore or bool(a.restore_to), []
-    if restoring:
-        if before is None:
-            sys.exit("--restore needs --pair or --before")
-        source, restored = restore(before, source)
     cfg = kdb.load_config()
     g, info = kdb.load_guidelines(cfg)
     r = lint(source, g, a.doctype, before, a.heading, load_learned(cfg), a.top, "<stdin>" if a.file == "-" else a.file)
     r["guidelines"] = info
-    if restoring:
-        r["restored"] = restored
-        # Written only once the check ran, so a failure leaves the file alone. The corrected file itself
-        # is rewritten only when something was restored; any other PATH always gets the text.
-        if a.restore_to and (restored or a.file == "-" or not same_file(a.restore_to, a.file)):
-            write_like(a.restore_to, source, a.file)
-            r["restored_to"] = a.restore_to
-        elif restored:
-            r["restored_text"] = source
     d = kdb.build_show(g, info, a.doctype, headings_in(source, a.heading), cfg) if a.guide else None
     if a.json:
         if d:
@@ -919,9 +822,6 @@ def main(argv=None):
         if d:
             print("\n".join(branch_lines(d)))
         print("errors: %d, warnings: %d, kept: %d, stats: %s" % (len(r["errors"]), len(r["warnings"]), len(r["kept"]), r["stats"]))
-        for i in restored:
-            print("[restored] meaning-marker (line %s): %s; the original sentence is back\n    original:  %s\n"
-                  "    yours was: %s" % (i["line"], i["markers"], i["original"], i["corrected"]))
         for sev, items in (("error", r["errors"]), ("warn", r["warnings"]), ("keep", r["kept"])):
             for i in items:
                 print("[%s] %s (line %s): %s" % (sev, i["kind"], i["line"], i["message"]))
@@ -931,16 +831,6 @@ def main(argv=None):
             print("--- vocabulary: scan for coined terms, purist words, literal idioms")
             print("words:", " ".join("%s(%d)" % (w, c) for w, c in r["vocab"]["words"]))
             print("pairs:", " ".join("%s(%d)" % (w, c) for w, c in r["vocab"]["pairs"]))
-        if restoring and restored:
-            if a.restore_to:
-                print("restored text written to %s" % a.restore_to)
-            else:
-                print(RESTORE_MARK)
-                print(source, end="" if source.endswith("\n") else "\n")
-        elif restoring and r.get("restored_to"):
-            print("restore: no sentence to put back; the corrected text was written to %s as it is" % a.restore_to)
-        elif restoring:
-            print("restore: no sentence to put back")
     sys.exit(1 if r["errors"] else 0)
 
 

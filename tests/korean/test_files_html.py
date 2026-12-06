@@ -152,69 +152,37 @@ def test_pair_check_on_two_files(home, tmp_path, capsys):
 
 ORIGINAL = "[B001] 캐시 만료 시간이 짧은 것이 원인으로 추정됩니다.\n[B002] 다음 주에 부하 시험을 진행할 예정입니다.\n"
 CORRECTED = "[B001] 캐시 만료 시간이 짧은 것이 원인입니다.\n[B002] 다음 주에 부하 시험을 할 예정입니다.\n"
-RESTORED = "[B001] 캐시 만료 시간이 짧은 것이 원인으로 추정됩니다.\n[B002] 다음 주에 부하 시험을 할 예정입니다.\n"
 
 
-def test_restore_rewrites_the_corrected_file_and_checks_the_result(home, tmp_path, capsys):
+def test_pair_check_on_files_reports_candidates_and_leaves_the_file(home, tmp_path, capsys):
+    # the agent decides each candidate (#26): the checker writes nothing, however sure the pair looks
     before, after = tmp_path / "before.md", tmp_path / "after.md"
     before.write_text(ORIGINAL, encoding="utf-8")
-    after.write_text(CORRECTED, encoding="utf-8")
-    code, out = run_lint([str(after), "--before", str(before), "--doctype", "doc", "--restore-to", str(after)], capsys)
-    assert code == 0 and "[restored] meaning-marker (line 1): 추정 1->0" in out and "[warn] meaning-marker" not in out
-    assert after.read_text(encoding="utf-8") == RESTORED
-    code, out = run_lint([str(after), "--before", str(before), "--doctype", "doc", "--restore-to", str(after)], capsys)
-    assert "restore: no sentence to put back" in out and after.read_text(encoding="utf-8") == RESTORED
+    after.write_bytes(b"\xef\xbb\xbf" + CORRECTED.replace("\n", "\r\n").encode("utf-8"))
+    data = after.read_bytes()
+    code, out = run_lint([str(after), "--before", str(before), "--doctype", "doc"], capsys)
+    assert code == 0 and "[warn] meaning-marker (line 1): #1 추정 1->0. Decide: 되돌림 if the meaning changed" in out
+    assert "original:  [B001] 캐시 만료 시간이 짧은 것이 원인으로 추정됩니다." in out
+    assert "corrected: [B001] 캐시 만료 시간이 짧은 것이 원인입니다." in out
+    assert after.read_bytes() == data and out.count("meaning-marker") == 1
 
 
-def test_restore_keeps_the_line_endings_and_bom_of_the_file(home, tmp_path, capsys):
-    before, after = tmp_path / "before.md", tmp_path / "after.md"
-    bom = b"\xef\xbb\xbf"
-    before.write_bytes(bom + ORIGINAL.replace("\n", "\r\n").encode("utf-8"))
-    after.write_bytes(bom + CORRECTED.replace("\n", "\r\n").encode("utf-8"))
-    run_lint([str(after), "--before", str(before), "--doctype", "doc", "--restore-to", str(after)], capsys)
-    assert after.read_bytes() == bom + RESTORED.replace("\n", "\r\n").encode("utf-8")
-
-
-def test_restore_keeps_mixed_line_endings_line_by_line(home, tmp_path, capsys):
-    before, after = tmp_path / "before.md", tmp_path / "after.md"
-
-    def mixed(text):  # CRLF after the first line, LF after the second
-        first, second = text.splitlines()
-        return (first + "\r\n" + second + "\n").encode("utf-8")
-    before.write_bytes(mixed(ORIGINAL))
-    after.write_bytes(mixed(CORRECTED))
-    run_lint([str(after), "--before", str(before), "--doctype", "doc", "--restore-to", str(after)], capsys)
-    assert after.read_bytes() == mixed(RESTORED)
-
-
-def test_restore_to_another_path_always_writes_the_text(home, tmp_path, capsys):
-    before, after, other = tmp_path / "before.md", tmp_path / "after.md", tmp_path / "out.md"
-    before.write_text(ORIGINAL, encoding="utf-8")
-    after.write_bytes(b"\xef\xbb\xbf" + RESTORED.replace("\n", "\r\n").encode("utf-8"))  # nothing to put back
-    code, out = run_lint([str(after), "--before", str(before), "--doctype", "doc", "--restore-to", str(other)], capsys)
-    assert code == 0 and "no sentence to put back; the corrected text was written to" in out
-    assert other.read_bytes() == after.read_bytes()
-
-
-def test_restore_from_crlf_input_prints_no_carriage_return(home, monkeypatch, capsys):
+def test_pair_check_from_crlf_input_finds_the_same_candidates(home, monkeypatch, capsys):
     import io
     import sys
-    data = (ORIGINAL + ko_lint.PAIR_MARK + "\n" + CORRECTED).replace("\n", "\r\n")
-    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(data.encode("utf-8")), encoding="utf-8"))
-    code, out = run_lint(["-", "--pair", "--restore", "--doctype", "doc"], capsys)
-    assert "\r" not in out and out.split(ko_lint.RESTORE_MARK + "\n", 1)[1] == RESTORED
-
-
-def test_restore_prints_the_restored_text_after_a_marker(home, tmp_path, monkeypatch, capsys):
-    import io
-    import sys
-    data = ORIGINAL + ko_lint.PAIR_MARK + "\n" + CORRECTED
-    for args in (["-", "--pair", "--restore", "--doctype", "doc"], ["--pair", "--restore", "-", "--doctype", "doc"]):
+    outs = []
+    for nl in ("\n", "\r\n"):
+        data = (ORIGINAL + ko_lint.PAIR_MARK + "\n" + CORRECTED).replace("\n", nl)
         monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(data.encode("utf-8")), encoding="utf-8"))
-        code, out = run_lint(args, capsys)  # --restore takes no value, so '-' after it is still the input
-        assert code == 0 and out.split(ko_lint.RESTORE_MARK + "\n", 1)[1] == RESTORED
+        outs.append(run_lint(["-", "--pair", "--doctype", "doc", "--json"], capsys)[1])
+    assert "\\r" not in outs[1] and outs[0] == outs[1]
+
+
+def test_restore_options_are_gone(home, tmp_path):
+    # the checker no longer rewrites text, so an old call fails loudly instead of quietly doing less
     alone = tmp_path / "alone.md"
     alone.write_text(CORRECTED, encoding="utf-8")
-    with pytest.raises(SystemExit) as e:
-        ko_lint.main([str(alone), "--restore"])
-    assert "--restore needs --pair or --before" in str(e.value.code)
+    for args in (["--restore"], ["--restore-to", str(alone)]):
+        with pytest.raises(SystemExit) as e:
+            ko_lint.main([str(alone), "--before", str(alone)] + args)
+        assert e.value.code == 2
