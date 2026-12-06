@@ -140,6 +140,12 @@ python korean/scripts/html_apply.py page.html after.md -o page.new.html      # �
    - 지킬 것은 모두 나옵니다. 처방은 걸린 증상만 예시까지 나오고, 나머지는 한 줄씩 나옵니다.
    - 낱말 빈도 목록은 20줄이 넘는 글에서만 나옵니다(`--words`로 늘 볼 수 있음).
 2. 교정한 뒤 `ko_lint.py --pair`로 원문과 견줍니다.
+   - 원문과 교정본의 문장을 짝짓습니다. 줄을 합치거나 나눠도 짝을 찾습니다(세 문장까지).
+   - 의미 표지가 달라진 짝은 번호를 단 후보로 보고합니다. 원문 문장, 교정 문장, 달라진 표지를 나란히 적습니다.
+     - 표지: 부정(않, 안, 없, 아니, 불가능), 못, 당위(해야, 필요합니다), 가능(수 있다), 추정(것 같다, 예상됩니다), 예정, 아직은 수가 달라지면 후보입니다. 확인과 완료는 생기거나 사라질 때만 후보입니다.
+     - 같은 부류 안에서 말만 바꾼 것(가능성이 있다 -> 수 있다, 계획입니다 -> 예정입니다)은 후보가 아닙니다.
+   - 스크립트는 글을 고치지 않습니다. 정규식은 낱말의 뜻을 모르기 때문입니다(`잘못`의 `못`, `함수가 있다`의 `수가 있`). 에이전트가 후보마다 뜻이 바뀌었으면 원문 문장으로 되돌리고 다른 교정을 다시 하고, 같으면 이유를 한 줄로 적습니다. 결정은 점검 결과의 `의미 표지` 줄에 남아 사람이 확인할 수 있습니다.
+   - 백틱, 따옴표, `>` 인용 줄 안의 글자에는 금지어나 증상을 보고하지 않습니다. 지킬 것이 그대로 두라고 하는 글이라서입니다.
 
 트리 전체를 보려면 `kdb.py show --doctype pr`를 씁니다.
 
@@ -149,8 +155,9 @@ python korean/scripts/html_apply.py page.html after.md -o page.new.html      # �
 | :--- | :--- |
 | `fact-mismatch` | 숫자, 영어 낱말, 식별자가 달라짐 |
 | `code-span`, `code-block` | 백틱 안의 글자나 코드 블록이 달라짐 |
+| `quote-span` | 따옴표(" ' “ ” ‘ ’ 「 」 『 』) 안의 한국어나 `>` 인용 줄이 달라짐. 따옴표 모양만 바뀐 것은 괜찮음 |
 | `commit-prefix`, `commit-trailer` | 커밋 메시지의 `type(scope):`나 `Fixes #12` 같은 줄이 달라짐 |
-| `meaning-marker` | 부정(않, 못), 당위, 가능, 추정과 확인, 예정과 완료가 줄 단위로 달라짐 |
+| `meaning-marker` | 부정, 못, 당위, 가능, 추정, 예정, 아직, 확인, 완료가 문장 짝 단위로 달라짐. 후보마다 에이전트가 되돌릴지 정함 |
 | `injected` | 교정이 원문에 없던 말버릇을 새로 넣음 |
 | `over-edit` | 글의 30% 이상을 바꿈 |
 | `layout`, `register-changed` | 제목이나 글머리표 수, 문체가 달라짐 |
@@ -188,12 +195,13 @@ python korean/scripts/html_apply.py page.html after.md -o page.new.html      # �
 
 ## 출처
 
-- Keep과 Fix의 규칙 일부는 [choconyam/humanizer-ko](https://github.com/choconyam/humanizer-ko)(MIT, Copyright (c) 2025 Siqi Chen)에서 가져왔습니다.
+- Keep과 Fix의 규칙 일부와 인용 보존 검사는 [choconyam/humanizer-ko](https://github.com/choconyam/humanizer-ko)(MIT, Copyright (c) 2025 Siqi Chen)에서 가져왔습니다.
 - 다음 검사와 golden 테스트 구조는 [epoko77-ai/im-not-ai](https://github.com/epoko77-ai/im-not-ai)(MIT, Copyright (c) 2026 epoko77-ai)를 따랐습니다.
   - 코드 스팬
   - 커밋 접두어와 트레일러
   - 문체
   - 과교정
+  - 문장 정렬과 문장 짝의 의미 표지 비교. 세 문장까지 합치거나 나눈 짝, 흔한 어미의 가중치를 낮춘 유사도는 이 저장소에서 더했습니다. im-not-ai는 표지가 바뀐 문장을 스크립트가 되돌리지만, 여기서는 후보로만 보고하고 에이전트가 정합니다.
   - 새로 생긴 증상
 - 증상 후보 `comma`(연결 어미와 접속 부사 뒤 쉼표)는 두 곳에 근거합니다.
   - Park 외, "KatFishNet: Detecting LLM-Generated Korean Text through Linguistic Feature Analysis"(ACL 2025, arXiv:2503.00032)

@@ -148,3 +148,41 @@ def test_pair_check_on_two_files(home, tmp_path, capsys):
     after.write_text("[B002] `retryCount`가 5를 넘으면 검증합니다.\n", encoding="utf-8")
     code, out = run_lint([str(after), "--before", str(before), "--doctype", "doc"], capsys)
     assert code == 1 and "fact-mismatch" in out and "code-span" in out and "meaning-marker" in out
+
+
+ORIGINAL = "[B001] 캐시 만료 시간이 짧은 것이 원인으로 추정됩니다.\n[B002] 다음 주에 부하 시험을 진행할 예정입니다.\n"
+CORRECTED = "[B001] 캐시 만료 시간이 짧은 것이 원인입니다.\n[B002] 다음 주에 부하 시험을 할 예정입니다.\n"
+
+
+def test_pair_check_on_files_reports_candidates_and_leaves_the_file(home, tmp_path, capsys):
+    # the agent decides each candidate (#26): the checker writes nothing, however sure the pair looks
+    before, after = tmp_path / "before.md", tmp_path / "after.md"
+    before.write_text(ORIGINAL, encoding="utf-8")
+    after.write_bytes(b"\xef\xbb\xbf" + CORRECTED.replace("\n", "\r\n").encode("utf-8"))
+    data = after.read_bytes()
+    code, out = run_lint([str(after), "--before", str(before), "--doctype", "doc"], capsys)
+    assert code == 0 and "[warn] meaning-marker (line 1): #1 추정 1->0. Decide: 되돌림 if the meaning changed" in out
+    assert "original:  [B001] 캐시 만료 시간이 짧은 것이 원인으로 추정됩니다." in out
+    assert "corrected: [B001] 캐시 만료 시간이 짧은 것이 원인입니다." in out
+    assert after.read_bytes() == data and out.count("meaning-marker") == 1
+
+
+def test_pair_check_from_crlf_input_finds_the_same_candidates(home, monkeypatch, capsys):
+    import io
+    import sys
+    outs = []
+    for nl in ("\n", "\r\n"):
+        data = (ORIGINAL + ko_lint.PAIR_MARK + "\n" + CORRECTED).replace("\n", nl)
+        monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(data.encode("utf-8")), encoding="utf-8"))
+        outs.append(run_lint(["-", "--pair", "--doctype", "doc", "--json"], capsys)[1])
+    assert "\\r" not in outs[1] and outs[0] == outs[1]
+
+
+def test_restore_options_are_gone(home, tmp_path):
+    # the checker no longer rewrites text, so an old call fails loudly instead of quietly doing less
+    alone = tmp_path / "alone.md"
+    alone.write_text(CORRECTED, encoding="utf-8")
+    for args in (["--restore"], ["--restore-to", str(alone)]):
+        with pytest.raises(SystemExit) as e:
+            ko_lint.main([str(alone), "--before", str(alone)] + args)
+        assert e.value.code == 2

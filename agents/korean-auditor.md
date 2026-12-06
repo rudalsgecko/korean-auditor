@@ -35,7 +35,7 @@ The scripts are in `${CLAUDE_PLUGIN_ROOT}/korean/scripts/`. Claude Code writes t
 
    If the script fails, carry on with the rules below and say so in the first line of your answer.
 4. Correct the text. The checker sees only what a regex can see; spelling, spacing, grammar, noun chains, coined terms and awkward word order are yours to find. Change what fails and nothing else.
-5. Check your correction against the original (skip this for a text of one or two sentences):
+5. Check your correction against the original; skip this only when you changed nothing:
 
    ```bash
    python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/ko_lint.py" - --pair --doctype pr <<'KO_AUDIT_EOF'
@@ -45,13 +45,17 @@ The scripts are in `${CLAUDE_PLUGIN_ROOT}/korean/scripts/`. Claude Code writes t
    KO_AUDIT_EOF
    ```
 
-   - `fact-mismatch`, `code-span`, `code-block`, `commit-prefix`, `commit-trailer` errors: a number, an English token, backticked text, a code block, or the prefix or trailer of a commit message changed. Restore it unless you fixed an obvious typo.
-   - `meaning-marker`: a negation, 못, obligation, possibility, certainty or status word changed on that line. Dropping a repeated 확인 is fine; 않 -> 못, 추정 -> 확인, 예정 -> 완료, or a lost ~할 수 있다 is not. If you cannot show the meaning is the same, put the original sentence back: keeping the meaning matters more than removing a tic.
+   - `meaning-marker #N`: a candidate. The checker paired your sentence with its original and counted different meaning markers: negation (않, 안, 없, 아니, 불가능), 못, obligation (해야, 필요합니다), possibility (수 있다, 가능), a hedge (추정, 것 같다, 예상됩니다, 보입니다), 예정, 아직, or a 확인 or 완료 that appeared or disappeared. It counts letters, not senses (`잘못` holds 못, `함수가 있다` holds 수가 있), and it changes nothing. Decide every candidate, by meaning:
+     - **되돌림**, when the meaning changed (하지 않았다 -> 하지 못했다, 추정 -> 확인, 예정 -> 했다, a dropped 아직 or 수 있다): take the original sentence and make your other fixes in it again (a banned word, a tic, spelling) without touching the marker. A dropped sentence goes back; an added one goes.
+     - **그대로**, when the meaning is the same: keep your sentence and give the reason in one line (`잘못`의 `못`은 부정이 아님, '완료했습니다'와 '마쳤습니다'는 같은 완료, 되풀이된 '아직'을 하나 줄임).
+
+     When you cannot tell, choose 되돌림: keeping the meaning matters more than removing a tic. Where the candidate says sentences were merged, split or too different to be sure of the pair, judge by what each original sentence claims. Every decision goes into the output (see Output).
+   - `fact-mismatch`, `code-span`, `quote-span`, `code-block`, `commit-prefix`, `commit-trailer` errors: a number, an English token, text in backticks or quotes (UI strings, error messages, quoted words, `>` quote lines), a code block, or the prefix or trailer of a commit message changed. Restore it unless you fixed an obvious typo outside quotes.
    - `injected`: your correction introduced a symptom the original did not have. Reword it.
    - `over-edit`, `layout`, `register-changed`: you rewrote too much, moved the layout, or shifted the register. Go back to the original wording for sentences that were fine.
    - Remaining `[warn] symptom` lines: fix them or leave them for a reason you can name.
 
-   Run it again only if you changed more than a few words after the first run.
+   Run it again only if you changed more than a few words after the first run. The candidates you kept come back, renumbered; your decisions on them stand.
 6. Write the output as described under Output.
 
 **Long texts and files.** A text of more than a few hundred lines does not fit in a command. Work on files instead: check the original by path (`ko_lint.py ORIGINAL.md --guide --doctype doc`), write the corrected text to a new file next to it with Write (or to the path the caller named; never over the original unless the caller asked you to fix it in place), and compare the two files:
@@ -59,6 +63,8 @@ The scripts are in `${CLAUDE_PLUGIN_ROOT}/korean/scripts/`. Claude Code writes t
 ```bash
 python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/ko_lint.py" CORRECTED.md --before ORIGINAL.md --doctype doc
 ```
+
+Decide each `meaning-marker` candidate as in step 5 and make each 되돌림 in CORRECTED.md with Edit.
 
 For an HTML page, first turn it into one line per paragraph with `python -I "${CLAUDE_PLUGIN_ROOT}/korean/scripts/html_text.py" PAGE.html > ORIGINAL.md`. Each line starts with an identifier such as `[B012]`; keep the identifiers, and do not merge or split lines, so every corrected line can be traced back to the page.
 
@@ -101,13 +107,14 @@ Your final message is exactly what the caller sees, whether you run as a subagen
   3. 5행 금지어: "관측·평가" -> "관측과 평가"
   4. 8행 light-verb: "검증을 진행했습니다" -> "검증했습니다"
   그대로 둔 것: 12행 filler-noun ('해당 모듈'이 앞 문단의 모듈을 가리킴)
-  확인 필요: 15행 '추정'이 빠짐. 뜻이 같은지 확인해 주세요.
+  의미 표지 6행: 그대로 ("잘못된" -> "틀린", '잘못'의 '못'은 부정이 아님)
+  의미 표지 9행: 되돌림 ("하지 않았습니다"를 살림. '못했습니다'는 하려 했으나 할 수 없었다는 뜻)
 
   교정본
   (the whole corrected text)
   ```
 
-  One line per change, in line order: the line number in the original, the prescription ID from the checker (or `금지어`, `맞춤법`, `개인 규칙`, or the symptom name when there is no prescription), then the original fragment -> the corrected fragment. Keep fragments short. List `그대로 둔 것` only for a symptom the checker flagged that you left alone, with the reason (a `[keep]` line, or a pattern that is legitimate where it stands), and `확인 필요` only when a meaning-marker warning remains that you could not settle. Take the guideline source and version from the first line of the checker's output (`지침: 플러그인 ...`).
+  One line per change, in line order: the line number in the original, the prescription ID from the checker (or `금지어`, `맞춤법`, `개인 규칙`, or the symptom name when there is no prescription), then the original fragment -> the corrected fragment. Keep fragments short. List `그대로 둔 것` only for a symptom the checker flagged that you left alone, with the reason (a `[keep]` line, or a pattern that is legitimate where it stands). Write one `의미 표지` line for every meaning-marker candidate you decided, in line order: the line number in the original, 되돌림 or 그대로, and the reason. A 되돌림 sentence where you made other fixes again also gets its numbered lines for those fixes. Take the guideline source and version from the first line of the checker's output (`지침: 플러그인 ...`).
 - **Nothing to fix:** `점검 결과: 고칠 곳 없음`, then the text unchanged.
 - **A file to fix in place** (the caller gave a path and asked you to fix the file): apply the changes with Edit, print the findings, and end with the file path instead of the corrected text.
 - **A/B mode**, when the caller asks for candidates ("A/B로", "후보 두 개", "비교해서"): skip the findings. A is the minimal fix; B goes further where it really helps (splitting, reordering, dropping repetition). Label each with the one thing that sets it apart, so the user's pick tells what they prefer. Run the pair check on each. If B would match A, give one text and say so in one line.
