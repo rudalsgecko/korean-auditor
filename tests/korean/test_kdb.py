@@ -166,6 +166,18 @@ def test_issue_hides_addresses_and_refuses_secrets(seed):
     assert any("original" in p for p in problems) and any("final" in p for p in problems)
 
 
+@pytest.mark.parametrize("field", ["heading", "symptom", "choice", "action", "doctype"])
+def test_issue_scrubs_every_field_that_reaches_the_issue(seed, field):
+    # The title and the body carry these fields too, so the README's promise covers them.
+    leak = "dev@example.com https://intra.example/x C:/Users/someone/a"
+    title, body, problems = kdb.build_issue(dict(CASE, **{field: leak}), seed, {"source": "plugin", "version": "x"})
+    assert not problems
+    for secret in ("dev@example.com", "intra.example", "someone"):
+        assert secret not in title and secret not in body
+    _, _, problems = kdb.build_issue(dict(CASE, **{field: "password: hunter2xyz"}), seed, {})
+    assert any("secret" in p for p in problems)
+
+
 def test_issue_without_gh_is_kept_in_the_outbox(home, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(kdb, "run", lambda *a, **k: (127, b"", b"not found"))
     case = tmp_path / "case.json"
