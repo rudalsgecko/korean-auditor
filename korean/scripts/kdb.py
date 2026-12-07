@@ -518,7 +518,8 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 URL = re.compile(r"\bhttps?://[^\s)>\]\"'`]+")
 USER_PATH = re.compile(r"(?i)\b([A-Z]:[\\/]+Users[\\/]+|/home/|/Users/)([^\\/\s\"'`<>|:*?]+(?: [^\\/\s\"'`<>|:*?]+)?)(?=[\\/])")
-TEXT_FIELDS = ("original", "corrected", "final", "reason", "method")
+# Every field that reaches the title or the body, not only the long ones.
+TEXT_FIELDS = ("original", "corrected", "final", "reason", "method", "heading", "symptom", "choice", "action", "doctype")
 
 
 def scrub(text, names=()):
